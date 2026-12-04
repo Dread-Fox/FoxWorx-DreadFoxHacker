@@ -38,6 +38,30 @@ must carry the header; nuclei, httpx, katana, ffuf, feroxbuster and dirsearch mu
 the limit; nikto cannot send custom headers and is refused. The agent gets the exact flag to add and retries. Other tools follow the
 guidance only. Programs that restrict automation still refuse Rabbit Hole (Scheme only).
 
+### Evidence chains, branches and the Treasure Map
+
+After every successful job the Hunt parses the output into numbered **leads** (`foxworx/leads.py`): in-scope hosts and IPs,
+open ports per host (nmap, `host:port` lines from naabu-style tools), URLs (httpx-style status/title tags included), content paths
+(ffuf/feroxbuster/dirsearch/gobuster), nuclei template matches (marked unverified), and HTTP status, DNS and TLS lines. A host,
+IP or URL only becomes a lead if the contract scope allows it; excluded and out-of-scope names are counted and dropped, so tool
+output can never widen the scope. Each step stores a one-line `result` such as *found 2 new leads: F1 host a.example.com, F2 host
+admin.example.com; ignored 1 out-of-scope name* instead of only an exit status.
+
+Each decision receives an `evidence_board`: every lead with the step, tool and branch that found it, `open_leads` that nothing has
+followed yet, `connected_evidence` (hosts that two or more steps found evidence about, with their branches and tools) and the
+branches still running. `run_tool` and `choose_workflow` accept three optional fields: `follows` (lead ids the step builds on),
+`branch` (a short name for that line of inquiry; it defaults to the branch of the first followed lead) and `background`
+(start the job and keep deciding). Up to three background branches run at once per run, also bounded by the node job limit
+(`FOXWORX_MAX_JOBS`); `wait_for_results` waits for the next one to finish, and `finish_run` first waits for all of them. Every
+background job passes the same guardrail, scope, bounty-rule and policy checks as a foreground one, and is stopped if the run
+stops, times out or loses its authorization.
+
+The Hunt panel shows each step's result, the leads it chases (`↳ chasing F2 host admin.example.com`), its branch, and an
+evidence box with the lead count, hosts connected across branches and the newest open leads. The **🗺 Treasure Map** draws each
+run as chains, left to right: tool → leads it found → the tool each lead fed into, one row per branch. Dashed gold links join
+leads about the same host found by different steps. Selecting a lead shows who found it, what it fed and its connections. Leads are
+parsed from untrusted output and are never verified findings.
+
 ## Supplemental operator instructions
 
 While a run is active, the composer becomes **Send instruction**. Follow-ups steer the existing objective without changing targets, exclusions, privileges, elapsed time or remaining budget. Received instructions are shown as pending until applied before a model decision.

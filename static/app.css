@@ -74,6 +74,10 @@ html[data-theme=light]{color-scheme:light;--bg:#eaf0f5;--surface:#fff;--raised:#
 .rabbit-steps-list{max-height:210px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .rabbit-step{border-left:2px solid var(--accent);padding:7px 9px;background:var(--surface);font-size:11px;line-height:1.55;overflow-wrap:anywhere}
 .rabbit-step a{color:var(--accent);display:inline-block;margin-left:7px}
+.rabbit-step.ok{border-left-color:#6dd4ad}.rabbit-step.bad{border-left-color:#f88798}
+.rabbit-step-head{font-weight:600}.rabbit-step-chain{color:#9fd8c4}.rabbit-step-result{color:var(--text,#e8eefc)}
+.rabbit-leads{margin-top:8px;padding:8px 10px;border:1px solid var(--line,#2c3b52);border-radius:8px;font-size:11px;line-height:1.55;display:flex;flex-direction:column;gap:3px;max-height:170px;overflow:auto}
+.rabbit-lead-joined{color:#ffd36e}.rabbit-lead-open{color:#a6b8d1;overflow-wrap:anywhere}
 .rabbit-conclusion{font-size:12px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
 .rabbit-progress #rabbit-stop{justify-self:start}
 @media(max-width:620px){.rabbit-budgets{grid-template-columns:1fr 1fr}.rabbit-config,.rabbit-progress{padding:10px}.rabbit-title{align-items:start}}
@@ -82,7 +86,8 @@ html[data-theme=light]{color-scheme:light;--bg:#eaf0f5;--surface:#fff;--raised:#
 
 /* The command composer must remain reachable; large tool sets scroll within their panel. */
 .rabbit-config{flex:0 1 auto;min-height:0;max-height:44vh;overflow-y:auto}
-.rabbit-progress{flex:0 1 auto;max-height:260px;overflow:auto}
+.rabbit-progress{flex:0 1 auto;max-height:min(560px,62vh);overflow:auto}
+.rabbit-steps-list{max-height:300px;min-height:min(150px,30vh)}.rabbit-leads{flex-shrink:0;min-height:min(90px,20vh)}
 .copilot.rabbit-mode #chat-messages{display:none!important}
 .copilot.rabbit-mode .privacy-copy{display:none!important}
 .copilot.rabbit-active #rabbit-config{display:none!important}

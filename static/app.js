@@ -643,16 +643,37 @@ function renderRabbit(run){
   $('rabbit-stop').hidden=!['queued','running','stopping'].includes(run.status);
   syncRabbitSubmit();
   const container=$('rabbit-steps-list');container.replaceChildren();
+  const leads=Object.fromEntries((run.findings||[]).map(f=>[f.id,f]));
+  const lead=id=>leads[id]?`${id} ${leads[id].label}`.slice(0,90):id;
   for(const step of run.steps){
-    const el=text('div',`#${step.number} · ${step.tool||step.profile} · ${prettyStatus(step.status)}${step.reason?' · '+step.reason:''}${step.detail?' · '+step.detail:''}`,'rabbit-step');
+    const bad=['failed','blocked','timed_out','stopped','interrupted'].includes(step.status);
+    const el=text('div','',`rabbit-step${step.status==='succeeded'?' ok':bad?' bad':''}`);
+    el.append(text('div',`#${step.number} · ${step.tool||step.profile} · ${prettyStatus(step.status)}${step.branch&&step.branch!=='main'?' · 🌿 '+step.branch:''}${step.background&&step.status==='running'?' · running in parallel':''}`,'rabbit-step-head'));
+    if(step.follows?.length)el.append(text('div','↳ chasing '+step.follows.map(lead).join(' + '),'rabbit-step-chain'));
+    if(step.result)el.append(text('div','→ '+step.result,'rabbit-step-result'));
+    if(step.reason||step.detail)el.append(text('div',[step.reason,step.detail].filter(Boolean).join(' · '),'hint'));
     if(step.job_id&&!step.job_deleted){const a=text('a','Inspect job →');a.href='#';a.onclick=async e=>{e.preventDefault();try{await refreshJobs();await selectJob(step.job_id);}catch(err){toast(err.message);}};el.append(a);}
     else if(step.job_deleted)el.append(text('span','Job and captured logs deleted','hint'));
     container.append(el);
   }
+  renderRabbitLeads(run);
   const instructions=$('rabbit-instructions');instructions.replaceChildren();
   for(const message of run.messages||[]){
     instructions.append(text('p',`${message.applied_revision==null?'Received · pending next decision':'Applied'}: ${message.message}`));
   }
+}
+function renderRabbitLeads(run){
+  // The evidence board: how many leads, which hosts several branches agree on, and what nothing has chased yet.
+  const box=$('rabbit-leads');box.replaceChildren();
+  const found=run.findings||[];if(!found.length){box.hidden=true;return;}
+  box.hidden=false;
+  const open=found.filter(f=>!(f.led_to||[]).length);
+  box.append(text('strong',`🧭 ${found.length} lead${found.length===1?'':'s'} found · ${found.length-open.length} followed · ${open.length} open`));
+  const hosts={};for(const f of found)if(f.host)(hosts[f.host]=hosts[f.host]||[]).push(f);
+  const joined=Object.entries(hosts).map(([h,fs])=>({h,fs,steps:[...new Set(fs.flatMap(f=>f.seen_by||[]))].sort((a,b)=>a-b),branches:[...new Set(fs.map(f=>f.branch))]}))
+    .filter(g=>g.steps.length>1).sort((a,b)=>b.branches.length-a.branches.length||b.steps.length-a.steps.length).slice(0,5);
+  for(const g of joined)box.append(text('div',`🔗 ${g.h}: ${g.fs.map(f=>f.id).join(', ')} from steps #${g.steps.join(', #')}${g.branches.length>1?' across branches '+g.branches.join(' + '):''}`,'rabbit-lead-joined'));
+  for(const f of open.slice(-6).reverse())box.append(text('div',`◇ ${f.id} ${f.label} · from #${f.step} ${f.tool||''}`,'rabbit-lead-open'));
 }
 async function refreshRabbit(){
   if(!S.eng)return;

@@ -1,3 +1,12 @@
+## Unreleased — Hunt evidence chains and parallel branches
+
+- **Leads from every tool:** each successful Hunt job is parsed into numbered, in-scope leads (hosts, open ports, URLs, paths, template matches, HTTP/DNS/TLS lines). Out-of-scope names are dropped and counted. Each step records a one-line result saying what it found, shown in the Hunt panel and on the map instead of a bare "succeeded".
+- **Chaining:** the agent sees an evidence board every turn (all leads, open leads, hosts connected across steps and branches) and names the leads a step `follows` and its `branch`.
+- **Parallel branches:** `background: true` starts a branch and keeps deciding (up to 3 at once, within the node job limit); `wait_for_results` collects them; finishing waits for every branch.
+- **Treasure Map:** chain layout (tool → leads → next tool), lead nodes, "fed into" links, dashed same-host links across branches, results on tool nodes, and an inspector showing what a lead fed and what it connects to.
+- Hunt panel: the step list and evidence box no longer collapse when the run panel is short.
+- Tests: `tests/test_hunt_chain.py`.
+
 ## Unreleased — Easier Hunt on bounty contracts
 
 - **Hunt panel filled from the contract:** "Any installed tool" is the default when the administrator policy allows it (workflow checklist hidden), the budget starts at the policy ceiling, and the target is picked from the contract's borders, defaulting to the new **🗺 Whole contract scope**. A custom exact target is still available.

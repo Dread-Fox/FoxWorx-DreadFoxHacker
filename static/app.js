@@ -86,7 +86,7 @@ async function selectEngagement(id){
   const eng=currentEng();$('scope-summary').textContent=eng.include.join(' · ');$('scope-summary').title=eng.include.join('\n');
   resetJobSelection();
   $('ai-job').replaceChildren(option('','No job selected'));$('share-output').checked=false;
-  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.graph?.setEngagement(id);
+  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.rabbitPick=null;S.graph?.setEngagement(id);
   $('rabbit-target-pick').dataset.touched='';populateRabbitTargets();$('rabbit-authorized').checked=false;
   await Promise.all([refreshJobs(),refreshTerminals(),refreshFiles(),refreshChat(),refreshRabbit()]);
   if(S.view==='team')await refreshTeam();
@@ -694,18 +694,32 @@ async function refreshRabbit(){
   if(!S.eng)return;
   const eid=S.eng,runs=await api('/api/rabbit-runs?engagement_id='+encodeURIComponent(eid));
   if(eid!==S.eng)return;
-  const selected=runs.find(r=>['running','queued','stopping'].includes(r.status))||runs[0];
+  const active=r=>['running','queued','stopping'].includes(r.status);
+  const selected=runs.find(r=>r.id===S.rabbitPick)||runs.find(active)||runs[0];
+  renderRabbitHistory(runs,selected);
   renderRabbit(selected||null);
   stopRabbitPolling();
   if(selected&&['running','queued','stopping'].includes(selected.status)){
     S.rabbitTimer=setInterval(async()=>{
       if(!S.rabbitRun||S.eng!==eid){stopRabbitPolling();return;}
       try{const latest=await api('/api/rabbit-runs/'+S.rabbitRun.id);if(S.eng!==eid)return;renderRabbit(latest);
-        if(!['running','queued','stopping'].includes(latest.status)){stopRabbitPolling();await refreshJobs();}
+        if(!['running','queued','stopping'].includes(latest.status)){stopRabbitPolling();await refreshJobs();await refreshRabbit();}
       }catch(err){stopRabbitPolling();toast('Rabbit Hole progress unavailable: '+err.message);}
     },2500);
   }
 }
+function renderRabbitHistory(runs,selected){
+  // Every hunt on this contract, newest first: date, status, leads and decisions.
+  const pick=$('rabbit-history');pick.replaceChildren();
+  for(const r of runs){
+    const when=new Date(r.created).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    const leads=(r.findings||[]).length;
+    const o=text('option',`${['running','queued','stopping'].includes(r.status)?'● ':''}${when} · ${prettyStatus(r.status)} · ${leads} lead${leads===1?'':'s'} · ${r.decisions_used??r.steps.length} decisions · ${r.objective.slice(0,70)}`);
+    o.value=r.id;o.selected=r.id===selected?.id;pick.append(o);
+  }
+  pick.closest('label').hidden=$('rabbit-history-hint').hidden=!runs.length;
+}
+$('rabbit-history').onchange=()=>{S.rabbitPick=$('rabbit-history').value;S.rabbitContinue=null;refreshRabbit().catch(e=>toast(e.message));};
 $('rabbit-stop').onclick=handle(async()=>{
   if(!S.rabbitRun)return;
   $('rabbit-stop').disabled=true;
@@ -736,7 +750,7 @@ $('chat-form').onsubmit=async e=>{e.preventDefault();if(S.chatBusy)return;const 
         ...(S.rabbitContinue?{continue_from:S.rabbitContinue}:{})};
       if(!payload.authorized)throw new Error('Approve the one-time engagement authorization before starting.');
       const started=await api('/api/rabbit-runs','POST',payload);
-      $('rabbit-authorized').checked=false;S.rabbitContinue=null;
+      $('rabbit-authorized').checked=false;S.rabbitContinue=null;S.rabbitPick=started.id;
       if(eid===S.eng){$('chat-input').value='';renderRabbit(started);await refreshRabbit();toast('Rabbit Hole authorized. It will stop at the chosen limit or when finished.');}
       else toast('Rabbit Hole started in the previous engagement.');
     }else{

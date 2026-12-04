@@ -67,6 +67,9 @@ from the saved job logs, a step is linked to the earlier lead that first surface
 `inferred_chain`), and branches are named after the domain each step worked on. `dig` answers are credited to the name they
 answer for, and NXDOMAIN/SERVFAIL/REFUSED answers for in-scope names become leads (possible dangling records).
 
+**📚 Hunts on this contract** (top of the Hunt panel) lists every hunt on the selected contract, newest first, with its date,
+status, lead count and decisions; choosing one shows its steps, results and leads. A running hunt is marked ●.
+
 **↻ Continue this hunt** (on a finished run) starts a new authorized run with `continue_from`: it inherits the earlier run's leads
 (same ids, linked on the map with "carried" edges) and its objective, conclusion and next steps, so it follows open leads instead
 of repeating the old work. The new run still needs its own authorization and budget.

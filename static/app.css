@@ -64,6 +64,7 @@ html[data-theme=light]{color-scheme:light;--bg:#eaf0f5;--surface:#fff;--raised:#
 .rabbit-config,.rabbit-progress{border:1px solid var(--line);background:var(--raised);padding:12px;border-radius:11px;margin:11px 0;display:grid;gap:9px;min-width:0}
 .rabbit-config[hidden],.rabbit-progress[hidden]{display:none!important}
 .rabbit-title{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.rabbit-history{margin:0;font-size:11px;display:grid;gap:4px}.rabbit-history select{width:100%;font-size:11px;padding:6px 7px}
 .rabbit-title strong{font-size:13px}.rabbit-badge{border-radius:20px;background:var(--accent-bg);color:var(--accent);padding:3px 9px;font-size:10px;letter-spacing:.02em}
 .rabbit-config p.hint{font-size:10px;line-height:1.65;margin:0}.rabbit-config label:not(.check){font-size:11px}.rabbit-config input[type=text],.rabbit-config input[type=number],#rabbit-target{width:100%;min-width:0}
 .rabbit-workflows{display:grid;gap:7px;border:1px solid var(--line);border-radius:9px;padding:10px 11px;min-width:0}

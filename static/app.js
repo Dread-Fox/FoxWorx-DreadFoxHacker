@@ -170,13 +170,13 @@ async function refreshInventory(force=false){
   $('inv-projects').replaceChildren(...inv.projects.map(p=>{const r=el('div','inv-cat');r.append(el('code',null,p.path),el('span','hint',p.launchers.join(', ')||'no launcher found'));return r;}));
 }
 // ---- tool store: operator-only installs; system commands are typed into the terminal for review, never run
-async function typeInTerminal(command){
+async function typeInTerminal(command,note='Command typed into the terminal. Review it, then press Enter (it will ask for your password).'){
   switchTab('terminal');
   if(!S.terminalId){await newTerminal();await new Promise(r=>setTimeout(r,900));}  // let a new shell print its prompt
   else if(!S.ws||S.ws.readyState!==WebSocket.OPEN)await connectTerminal(S.terminalId);
   if(!S.ws||S.ws.readyState!==WebSocket.OPEN){toast('Connect the terminal, then try again.');return;}
   sendInput(command);S.term.focus();
-  toast('Command typed into the terminal. Review it, then press Enter (it will ask for your password).');
+  toast(note);
 }
 const storeEl=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
 const STORE_SOURCES={pd:'ProjectDiscovery',pipx:'pipx',go:'Go',dpkg:'apt',pacman:'pacman',rpm:'dnf',system:'system'};
@@ -319,8 +319,10 @@ $('approval-form').onsubmit=async e=>{e.preventDefault();if(!$('approval-check')
   $('approval-dialog').close();switchTab('jobs');await refreshJobs();await selectJob(job.id);toast('Job accepted. Watch the recorded status and output; acceptance does not mean success.');
 }catch(err){$('approval-error').textContent=err.message;await refreshJobs();}finally{$('approve-run').disabled=!$('approval-check').checked;}};
 
-function switchTab(view){S.view=view;for(const name of ['camp','fox','terminal','jobs','arsenal','intelligence','graph','evidence','dens','team','hardware','node','pet']){$('view-'+name).hidden=name!==view;$('tab-'+name).setAttribute('aria-selected',String(name===view));}if(view==='terminal')requestAnimationFrame(()=>S.fit?.fit());if(view==='intelligence'){refreshInventory().catch(e=>toast(e.message));storeRepos().catch(()=>{});pollStoreTasks().catch(()=>{});if(!intelName)searchIntelligence().catch(e=>toast(e.message));}if(view==='team')refreshTeam().catch(e=>toast(e.message));if(view==='dens')S.densUI?.refresh({force:true}).catch(e=>toast(e.message));if(view==='evidence')refreshFiles().catch(e=>toast(e.message));if(view==='graph')S.graph?.refresh(S.eng);if(view==='hardware')refreshHardware().catch(e=>toast(e.message));if(view==='node')refreshNode().catch(e=>toast(e.message));if(view==='pet')petUI.refresh({quiet:true}).then(()=>petUI.refreshChat({quiet:true}));document.dispatchEvent(new CustomEvent('foxworx:view',{detail:view}));}
+function switchTab(view){S.view=view;for(const name of ['camp','quests','fox','terminal','jobs','arsenal','intelligence','graph','evidence','dens','team','hardware','node','pet']){$('view-'+name).hidden=name!==view;$('tab-'+name).setAttribute('aria-selected',String(name===view));}if(view==='terminal')requestAnimationFrame(()=>S.fit?.fit());if(view==='intelligence'){refreshInventory().catch(e=>toast(e.message));storeRepos().catch(()=>{});pollStoreTasks().catch(()=>{});if(!intelName)searchIntelligence().catch(e=>toast(e.message));}if(view==='team')refreshTeam().catch(e=>toast(e.message));if(view==='dens')S.densUI?.refresh({force:true}).catch(e=>toast(e.message));if(view==='evidence')refreshFiles().catch(e=>toast(e.message));if(view==='graph')S.graph?.refresh(S.eng);if(view==='hardware')refreshHardware().catch(e=>toast(e.message));if(view==='node')refreshNode().catch(e=>toast(e.message));if(view==='pet')petUI.refresh({quiet:true}).then(()=>petUI.refreshChat({quiet:true}));document.dispatchEvent(new CustomEvent('foxworx:view',{detail:view}));}
 window.foxworxSwitchTab=switchTab;
+// Shared with the RPG and Bounty Quest layers (rpg.js, quests.js): same session, CSRF and error handling.
+window.foxworx={api,toast,switchTab,typeInTerminal,refreshEngagements:async id=>{S.engagements=await api('/api/engagements');renderEngagementOptions();if(id)await selectEngagement(id);},currentEngagement:()=>currentEng(),refreshChatMode:()=>updateRabbitMode()};
 document.querySelectorAll('[data-tab]').forEach(b=>{b.onclick=()=>switchTab(b.dataset.tab);b.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const tabs=[...document.querySelectorAll('[data-tab]')];const next=tabs[(tabs.indexOf(b)+(['ArrowRight','ArrowDown'].includes(e.key)?1:tabs.length-1))%tabs.length];next.focus();next.click();}});});
 async function refreshJobs(){
   if(!S.eng)return;const eid=S.eng;const [jobs,proposals]=await Promise.all([api('/api/jobs?engagement_id='+eid),api('/api/proposals?engagement_id='+eid)]);if(eid!==S.eng)return;

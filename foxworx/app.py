@@ -19,13 +19,14 @@ from .config import Settings, ROOT
 from .auth import Auth, SESSION_COOKIE
 from .accounts import Accounts
 from .store import Store
-from .models import ToolNote, Login, Engagement, ProposalSpec, Approval, SessionSpec, ChatSpec, ArgumentText, AISelection, AIKeyChange, PetName, PetCare, PetTracking, PetChatMessage, PetChatMode, PetChatFocus, PetContextToggle, RabbitSpec, RegisteredProposalSpec
+from .models import ToolNote, Login, Engagement, ProposalSpec, Approval, SessionSpec, ChatSpec, ArgumentText, AISelection, AIKeyChange, PetName, PetCare, PetTracking, PetChatMessage, PetChatMode, PetChatFocus, PetContextToggle, RabbitSpec, RegisteredProposalSpec, QuestReport, QuestReportSave, QuestDraft
 from .registry import Registry, ToolDiscovery
 from .models import RabbitMessage
 from .tool_intelligence import ToolIntelligence
 from .jobs import JobManager, PROFILES
 from .terminal import TerminalManager
-from .ai import Copilot
+from .ai import Copilot, redact
+from .quests import Quests
 from .rabbit import RabbitRunner
 from .operation_graph import InvestigationGraph
 from .codex_agent import CodexAgent
@@ -105,6 +106,7 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
     ai = Copilot(cfg, store, registry, jobs, providers=providers, knowledge=knowledge,discovery=discovery,
                  gateway=ModelGateway(codex=codex))
     rabbit = RabbitRunner(cfg,store,jobs,providers,ai.gateway,knowledge=knowledge,discovery=discovery)
+    quests = Quests(cfg,store,jobs,providers,ai.gateway,redact)
 
     def tool_installed(name: str) -> None:
         # Recognise a freshly installed tool at once: rescan and rebuild the agent's tool search.
@@ -893,6 +895,52 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
         if any(a in ('|','||','&&',';','>','>>','<','&') for a in args):
             raise HTTPException(400,'Shell pipelines/redirection need the Terminal tab, not a foreground argv job')
         return {'args':args}
+
+    # ---- Bounty Quests: HackerOne programs from the h1 toolkit (the Bounty Radar's data) ----
+    @app.get('/api/quests')
+    async def quest_board(request: Request, all: bool = False, closed: bool = False, q: str = ''):
+        return await quests.board(await actor(request), all, closed, q.strip()[:80])
+
+    @app.get('/api/quest-reports')
+    async def quest_reports(request: Request, handle: str = ''):
+        await actor(request)
+        return await quests.reports(handle)
+
+    @app.get('/api/quest-reports/read')
+    async def quest_report_read(request: Request, path: str):
+        await actor(request)
+        return await quests.read(path)
+
+    @app.put('/api/quest-reports')
+    async def quest_report_save(spec: QuestReportSave, request: Request):
+        owner = await actor(request, True)
+        result = await quests.save(spec.path, spec.markdown)
+        store.event(owner, 'quest-report-saved', spec.path[-120:])
+        return result
+
+    @app.get('/api/quests/{handle}')
+    async def quest_detail(handle: str, request: Request):
+        return await quests.detail(await actor(request), handle)
+
+    @app.post('/api/quests/{handle}/accept')
+    async def quest_accept(handle: str, request: Request):
+        return await quests.accept(await actor(request, True), handle)
+
+    @app.get('/api/quests/{handle}/weaknesses')
+    async def quest_weaknesses(handle: str, request: Request):
+        await actor(request)
+        return await quests.weaknesses(handle)
+
+    @app.post('/api/quests/{handle}/draft')
+    async def quest_draft(handle: str, spec: QuestDraft, request: Request):
+        return await quests.draft(await actor(request, True), handle, spec.model_dump())
+
+    @app.post('/api/quests/{handle}/reports')
+    async def quest_report_new(handle: str, spec: QuestReport, request: Request):
+        owner = await actor(request, True)
+        result = await quests.create(handle, spec.model_dump())
+        store.event(owner, 'quest-report-drafted', handle)
+        return result
 
     @app.get('/api/engagements')
     async def engagements(request: Request):

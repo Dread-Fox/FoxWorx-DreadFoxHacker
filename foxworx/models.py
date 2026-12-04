@@ -20,8 +20,8 @@ class Login(StrictModel):
 
 class Engagement(StrictModel):
     name: str = Field(min_length=1, max_length=100)
-    include: list[str] = Field(min_length=1, max_length=100)
-    exclude: list[str] = Field(default_factory=list, max_length=100)
+    include: list[str] = Field(min_length=1, max_length=500)   # large bounty programs list hundreds of assets
+    exclude: list[str] = Field(default_factory=list, max_length=500)
     notes: str = Field(default='', max_length=6000)
     program_url: str = Field(default='', max_length=1000)
     team_key: str = Field(default='', max_length=48)
@@ -164,3 +164,29 @@ class RegisteredProposalSpec(StrictModel):
     def registered_target(cls,value):
         from .scope import normalize_target
         return normalize_target(value)
+
+
+# ---- Bounty Quests (HackerOne programs from the h1 toolkit) ----
+class QuestReport(StrictModel):
+    title: str = Field(min_length=3, max_length=200)
+    asset: str = Field(default='', max_length=500)
+    severity: Literal['none', 'low', 'medium', 'high', 'critical'] = 'medium'
+    weakness_id: str = Field(default='', max_length=12, pattern=r'^\d*$')
+    summary: str = Field(default='', max_length=40000)
+    steps: str = Field(default='', max_length=40000)
+    supporting: str = Field(default='', max_length=40000)
+    impact: str = Field(default='', max_length=40000)
+
+
+class QuestReportSave(StrictModel):
+    path: str = Field(min_length=4, max_length=1000)
+    markdown: str = Field(min_length=10, max_length=200000)
+
+
+class QuestDraft(StrictModel):
+    engagement_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(default='', max_length=200)
+    asset: str = Field(default='', max_length=500)
+    severity: Literal['none', 'low', 'medium', 'high', 'critical'] = 'medium'
+    notes: str = Field(default='', max_length=12000)
+    job_ids: list[str] = Field(default_factory=list, max_length=4)

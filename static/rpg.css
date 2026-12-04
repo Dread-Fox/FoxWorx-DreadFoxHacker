@@ -125,3 +125,56 @@ h1,h2,h3{color:var(--accent)}
   .workspace{min-height:640px}
   .camp-stats{grid-template-columns:repeat(2,1fr)}
 }
+
+/* ---- Bounty Quests: the Quest Board (same data as the Bounty Radar) */
+.quests-view{display:flex;flex-direction:column;gap:10px}
+.quest-stats-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.quest-stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column}
+.quest-stat strong{font-size:20px;color:var(--accent)}.quest-stat small{color:var(--muted);font-size:10px;letter-spacing:1px}
+.quest-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.quest-filters input[type=search]{flex:1;min-width:240px}
+.quest-filters label.check{margin:0}
+.quest-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;min-height:420px;flex:1}
+.quest-list-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);max-height:70vh}
+.quest-list{display:flex;flex-direction:column}
+.quest-row{display:grid;grid-template-columns:30px 70px minmax(0,1fr) 70px auto;gap:10px;align-items:center;text-align:left;
+  white-space:normal;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:8px 10px;min-height:52px}
+.quest-row:hover{background:var(--raised)}
+.quest-row.selected{background:var(--raised);box-shadow:inset 3px 0 0 var(--accent)}
+.quest-rank{text-align:right;font-size:11px}
+.quest-score{display:flex;flex-direction:column;gap:3px}.quest-score strong{color:var(--accent)}
+.quest-bar{height:5px;background:#0006;border-radius:3px;overflow:hidden}.quest-bar>span{display:block;height:100%;background:#c0392b}
+.quest-name{display:flex;flex-direction:column;min-width:0}.quest-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quest-name small{font-size:11px}
+.quest-sev{font-size:11px;text-transform:uppercase}
+.quest-sev.bad,.quest-detail .bad{color:var(--red)}.blue{color:var(--blue)}
+.quest-flags{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:240px}
+.qflag{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);white-space:nowrap}
+.qflag.good{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,transparent)}
+.qflag.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.quest-detail{overflow:auto;max-height:70vh;margin:0}
+.quest-detail h2{margin:2px 0 0}.quest-detail h3{font-size:13px;margin:14px 0 6px}
+.quest-rules{border-radius:8px;padding:9px 11px;margin:8px 0;display:flex;flex-direction:column;gap:3px;font-size:12px;background:var(--raised)}
+.quest-rules.restricted{background:#3a1d0c;border:1px solid var(--warn)}.quest-rules.restricted strong{color:var(--warn)}
+.quest-rules.allowed strong{color:var(--green)}
+html[data-theme=light] .quest-rules.restricted{background:#fbe5cc}
+.quest-reasons{margin:10px 0;padding-left:18px;font-size:12px}
+.quest-pre{max-height:220px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:11px;white-space:pre-wrap}
+.quest-pay{display:grid;grid-template-columns:70px 70px minmax(0,1fr);gap:8px;font-size:12px;padding:3px 0;border-bottom:1px solid var(--line)}
+.quest-feed{display:flex;flex-direction:column;max-height:260px;overflow:auto;margin-top:6px}
+.quest-feed-row{display:grid;grid-template-columns:110px 18px 180px minmax(0,1fr);gap:8px;text-align:left;white-space:normal;
+  border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-size:12px;min-height:30px;padding:4px 6px}
+.quest-pill{border-radius:999px;padding:1px 9px;font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent)}
+.quest-pill.restricted{color:var(--warn);border-color:var(--warn)}
+.quest-stats{margin:0 0 8px}
+
+/* ---- Report Forge (Loot Vault) */
+.forge{margin-bottom:16px}
+.forge-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.forge-list{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.forge-item{display:grid;grid-template-columns:auto 60px minmax(0,1fr) auto;gap:8px;text-align:left;white-space:normal;background:var(--bg)}
+.forge-form textarea,.forge-form input,.forge-form select,#forge-md{width:100%}
+.forge-row{display:flex;gap:10px;align-items:flex-end}.forge-row>div{flex:1}
+.forge-evidence{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:6px 10px;max-height:180px;overflow:auto}
+.forge-evidence label.check{margin:3px 0;font-size:12px}
+@media(max-width:1100px){.quest-layout,.forge-split{grid-template-columns:minmax(0,1fr)}.quest-stats-row{grid-template-columns:repeat(2,1fr)}}

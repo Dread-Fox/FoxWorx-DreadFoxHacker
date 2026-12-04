@@ -170,6 +170,10 @@ class RabbitRunner:
         if len(self.tasks)>=2 or any(self.store.get('rabbit',id,owner) is not None for id in self.tasks):
             raise HTTPException(429,'Another Rabbit Hole run is active for this operator or this node is at capacity.')
         eng=self.jobs.engagement(owner,spec.engagement_id)
+        if (eng.get('quest') or {}).get('automation')=='restricted':
+            # Bounty quest whose program policy restricts automation: Copilot mode only, every command reviewed.
+            raise HTTPException(403,'This bounty program restricts automation, so Rabbit Hole is disabled for this quest. '
+                                    'Use Copilot (Scheme) mode: you review and approve each command.')
         if not allowed(spec.target,eng['include'],eng.get('exclude',[])):
             raise HTTPException(403,'This exact target is not within the engagement scope (exclusions take precedence).')
         policy=self.policy.current()

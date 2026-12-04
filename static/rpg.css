@@ -186,8 +186,16 @@ html[data-theme=light] .quest-rules.restricted{background:#fbe5cc}
 .forge-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .forge-list{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .forge-item{display:grid;grid-template-columns:auto 60px minmax(0,1fr) auto;gap:8px;text-align:left;white-space:normal;background:var(--bg)}
-.forge-form textarea,.forge-form input,.forge-form select,#forge-md{width:100%}
+.forge-form textarea,.forge-form input:not([type=checkbox]),.forge-form select,#forge-md{width:100%}
 .forge-row{display:flex;gap:10px;align-items:flex-end}.forge-row>div{flex:1}
 .forge-evidence{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:6px 10px;max-height:180px;overflow:auto}
 .forge-evidence label.check{margin:3px 0;font-size:12px}
 @media(max-width:1100px){.quest-layout,.forge-split{grid-template-columns:minmax(0,1fr)}.quest-stats-row{grid-template-columns:repeat(2,1fr)}}
+
+/* The Fox's chat cards: a quest to accept or a report draft to open. The Fox prepares; the operator acts. */
+.fox-action{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:10px;border:1px solid var(--line);
+  border-left:3px solid var(--accent);border-radius:8px;background:var(--raised)}
+.fox-action .btns{display:flex;flex-wrap:wrap;gap:6px}
+.fox-action details summary{cursor:pointer}
+.fox-action .quest-pre{max-height:160px;overflow:auto}
+.fox-action.done{opacity:.75;border-left-color:var(--muted)}

@@ -1,3 +1,10 @@
+## Unreleased — The Fox can prepare quests and reports from chat
+
+- **Quest functions for the Fox:** `find_quests` (read only, Lore and Scheme) searches the Quest Board; `propose_accept_quest` (Scheme) returns a confirmation card with the program's borders, exclusions and rules; `propose_quest_report` (Scheme, quest contracts only) opens the Report Forge with title, asset, severity, notes and up to four of the quest's battles filled in, then runs the existing grounded draft. Nothing is accepted, saved or submitted by the agent: accepting is the operator's click on the card, saving is **Save draft**, submitting stays `h1 report submit`.
+- The Fox's context now includes the current quest (handle, rules, assets) and the contract's 15 most recent battles, so it can cite real job ids. Report evidence must belong to the current quest.
+- Fixed: in the Report Forge, evidence checkboxes were stretched to full width and hid their labels.
+- Tests: `tests/test_fox_quest_actions.py`.
+
 ## v3.8.2 — Tool store downloads avoid GitHub's API rate limit
 
 - ProjectDiscovery installs find the latest version through the `releases/latest` redirect instead of the GitHub API (60 calls/hour per IP, easily exhausted on shared networks); the API remains the fallback. Downloads are still checked against each release's checksums.

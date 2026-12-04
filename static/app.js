@@ -417,7 +417,7 @@ for(const [id,delta] of [['font-down',-1],['font-up',1]])$(id).onclick=()=>{cons
 $('copy-selection').onclick=()=>copy(S.term?.getSelection());$('selection-to-ai').onclick=()=>{const value=S.term?.getSelection();if(!value)return toast('Select terminal text first.');$('chat-input').value=('Help interpret this untrusted terminal excerpt:\n'+value).slice(0,12000);$('chat-input').focus();toast('Selection added to the draft only. Review it before sending.');};
 
 async function refreshChat(){const eid=S.eng;const messages=await api('/api/chat?engagement_id='+eid);if(eid!==S.eng)return;$('chat-messages').replaceChildren();for(const m of messages)addMessage(m.role,m.text);if(!messages.length)$('chat-messages').append(text('div','Describe your objective. The copilot can explain tools and prepare reviewable proposals; it cannot approve them.','chat-empty'));}
-function addMessage(role,value,proposals=[]){const empty=$('chat-messages').querySelector('.chat-empty');empty?.remove();const message=text('div','','message '+role);message.append(text('span',role==='user'?'You':'FOXWORX','speaker'),text('span',value));for(const p of proposals){const b=text('button','Review '+p.tool+' proposal','primary');b.onclick=()=>showApproval(p);message.append(b);}$('chat-messages').append(message);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;}
+function addMessage(role,value,proposals=[],actions=[]){const empty=$('chat-messages').querySelector('.chat-empty');empty?.remove();const message=text('div','','message '+role);message.append(text('span',role==='user'?'You':'FOXWORX','speaker'),text('span',value));for(const p of proposals){const b=text('button','Review '+p.tool+' proposal','primary');b.onclick=()=>showApproval(p);message.append(b);}for(const a of actions){const card=window.FoxQuests?.actionCard(a);if(card)message.append(card);}$('chat-messages').append(message);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;}
 function rabbitMode(){return $('ai-mode').value==='rabbit';}
 function selectedCodex(){return S.aiSettings?.selected.provider==='codex';}
 function selectedClaude(){return S.aiSettings?.selected.provider==='claude';}
@@ -678,7 +678,8 @@ $('chat-form').onsubmit=async e=>{e.preventDefault();if(S.chatBusy)return;const 
       else toast('Rabbit Hole started in the previous engagement.');
     }else{
       const result=await api('/api/chat','POST',{engagement_id:eid,message:value,mode:$('ai-mode').value,job_id:$('ai-job').value||null,share_output:$('share-output').checked});
-      if(eid===S.eng){addMessage('user',value);addMessage('assistant',result.answer,result.proposals);$('chat-input').value='';await refreshJobs();}
+      if(eid===S.eng){addMessage('user',value);addMessage('assistant',result.answer,result.proposals,result.actions||[]);$('chat-input').value='';await refreshJobs();
+        for(const a of result.actions||[])if(a.kind==='draft_report')window.FoxQuests?.openReport(a).catch(e=>toast(e.message));}
       else toast('AI response saved in the previous engagement.');
     }
   }catch(err){toast(err.message+' Your draft is preserved.');}

@@ -109,6 +109,7 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
                  gateway=ModelGateway(codex=codex,claude=claude))
     rabbit = RabbitRunner(cfg,store,jobs,providers,ai.gateway,knowledge=knowledge,discovery=discovery)
     quests = Quests(cfg,store,jobs,providers,ai.gateway,redact)
+    ai.quests = quests                                # the Fox can find quests and prepare cards; only clicks act
 
     def tool_installed(name: str) -> None:
         # Recognise a freshly installed tool at once: rescan and rebuild the agent's tool search.

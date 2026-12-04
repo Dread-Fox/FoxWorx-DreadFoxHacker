@@ -1,5 +1,4 @@
 """Bounty Quests: HackerOne scope -> FoxWorx borders, quest accept/refresh, and the h1 bridge."""
-import json
 import stat
 
 import pytest

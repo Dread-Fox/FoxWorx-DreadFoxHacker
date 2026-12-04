@@ -15,7 +15,8 @@
   const money = v => v ? '$' + Math.round(v).toLocaleString() : '';
   const SEV = {critical: 'bad', high: 'warn', medium: 'blue', low: 'muted', none: 'muted'};
   const shq = s => "'" + String(s).replaceAll("'", "'\\''") + "'";
-  const Q = {board: null, sel: '', detail: null, details: {}, engId: '', forgePath: '', forgeDirty: false, loading: false};
+  const Q = {board: null, sel: '', detail: null, details: {}, engId: '', forgePath: '', forgeDirty: false, loading: false,
+             preChecked: new Set()};   // evidence battles the Fox picked for a draft; survive Report Forge refreshes
 
   // ------------------------------------------------------------------ Quest Board
   async function loadBoard(force) {
@@ -191,7 +192,7 @@
     sel.firstChild.value = ''; sel.firstChild.textContent = assets.length ? 'Choose the affected asset' : 'No scope loaded';
     if (keep) sel.value = keep;
     $('forge-jobs').replaceChildren(...(jobs.length ? jobs.slice(0, 30).map(j => {
-      const l = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.value = j.id; c.name = 'forge-job';
+      const l = el('label', 'check'); const c = el('input'); c.type = 'checkbox'; c.value = j.id; c.name = 'forge-job'; c.checked = Q.preChecked.has(j.id);
       l.append(c, document.createTextNode(` ${j.tool} · ${j.status.replaceAll('_', ' ')} · ${(j.created || '').replace('T', ' ').slice(0, 16)}`));
       return l;
     }) : [el('p', 'hint', 'No battles in this contract yet.')]));
@@ -254,7 +255,7 @@
           notes: $('forge-notes').value, job_ids});
         for (const k of ['summary', 'steps', 'supporting', 'impact']) $('forge-' + k).value = r.fields[k];
         $('forge-ai-status').textContent = `Drafted by ${r.model || 'your model'}. Check every line against your evidence before saving.`;
-      } catch (e) { $('forge-ai-status').textContent = ''; toast(e.message); } finally { btn.disabled = false; }
+      } catch (e) { $('forge-ai-status').textContent = ''; toast(e.message); } finally { btn.disabled = false; Q.preChecked = new Set(); }
     };
     $('forge-form').onsubmit = async e => {
       e.preventDefault();
@@ -284,6 +285,90 @@
       if (!$('view-evidence').hidden) forge().catch(() => {});
     }, 300);
   }
+
+  // ------------------------------------------------------------------ the Fox's chat cards
+  // The Fox (Scheme mode) can only PREPARE these. Accepting a quest is the operator's click on the card; a report draft
+  // opens in the Report Forge unsaved, and submitting stays `h1 report submit` + typing `submit` in the Shadow Console.
+  function actionCard(a) {
+    if (a.kind === 'accept_quest') return questCard(a);
+    if (a.kind === 'draft_report') return reportCard(a);
+    return null;
+  }
+
+  function questCard(a) {
+    const card = el('div', 'fox-action quest-action');
+    const restricted = a.automation === 'restricted';
+    card.append(el('strong', '', `📜 ${a.refresh ? 'Refresh' : 'Accept'} quest: ${a.name}`),
+                el('small', 'muted', `${a.handle} · score ${(a.score ?? 0).toFixed ? (a.score ?? 0).toFixed(1) : a.score} · max ${a.max_sev || '?'}`));
+    const rules = el('div', 'quest-rules ' + (restricted ? 'restricted' : 'allowed'));
+    rules.append(el('div', '', restricted ? '🔒 Automation restricted: Scheme only, you review every command. No Hunt.'
+                                          : '🐇 Automation allowed within the policy and the borders.'));
+    if (a.header) rules.append(el('div', '', `Research header on every request: ${a.header[0]}: ${a.header[1]}`));
+    if (a.rps) rules.append(el('div', '', `Rate limit: at most ${a.rps} requests per second`));
+    card.append(rules);
+    const inc = el('details'); inc.append(el('summary', '', `Borders · ${a.include_count} in scope`),
+      el('pre', 'quest-pre', a.include.join('\n') + (a.include_count > a.include.length ? `\n… ${a.include_count - a.include.length} more` : '')));
+    card.append(inc);
+    if (a.exclude_count) {
+      const ex = el('details'); ex.append(el('summary', '', `Exclusions · ${a.exclude_count}`),
+        el('pre', 'quest-pre', a.exclude.join('\n') + (a.exclude_count > a.exclude.length ? `\n… ${a.exclude_count - a.exclude.length} more` : '')));
+      card.append(ex);
+    }
+    if (a.reason) card.append(el('p', 'hint', 'The Fox: ' + a.reason));
+    const btns = el('div', 'btns');
+    const ok = el('button', 'primary', a.refresh ? '↻ Refresh borders' : '⚔ Accept quest');
+    ok.type = 'button';
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try { await accept(a.handle); ok.textContent = '✓ Accepted'; card.classList.add('done'); }
+      catch (e) { ok.disabled = false; toast(e.message); }
+    };
+    const view = el('button', '', 'View on Quest Board'); view.type = 'button';
+    view.onclick = () => selectQuest(a.handle).catch(e => toast(e.message));
+    btns.append(ok, view);
+    card.append(btns, el('small', 'muted', 'Nothing is accepted until you press the button.'));
+    return card;
+  }
+
+  function reportCard(a) {
+    const card = el('div', 'fox-action report-action');
+    card.append(el('strong', '', `📝 Report draft: ${a.title || '(untitled)'}`),
+                el('small', 'muted', `${a.handle} · ${a.severity} · ${a.asset || 'asset to choose'} · ${a.job_ids.length} evidence battle(s)`));
+    const btns = el('div', 'btns');
+    const open = el('button', 'primary', '📝 Open in Report Forge'); open.type = 'button';
+    open.onclick = () => openReport(a).catch(e => toast(e.message));
+    btns.append(open);
+    card.append(btns, el('small', 'muted', 'Unsaved until you press Save draft. The Fox never submits.'));
+    return card;
+  }
+
+  function pickAsset(sel, asset) {
+    const opts = [...sel.options].map(o => o.value).filter(Boolean);
+    const want = String(asset || '').trim().toLowerCase();
+    const bare = x => x.toLowerCase().replace(/^https?:\/\//, '').replace(/^\*\./, '').replace(/\/+$/, '');
+    const hit = opts.find(o => o.toLowerCase() === want) || opts.find(o => bare(o) === bare(want))
+             || opts.find(o => bare(want).endsWith(bare(o)) || bare(o).endsWith(bare(want)));
+    sel.value = hit || '';
+    return !!hit;
+  }
+
+  async function openReport(a) {
+    if (Q.forgeDirty && !confirm('The Report Forge has unsaved edits. Replace the form with the Fox\'s draft?')) return;
+    Q.preChecked = new Set(a.job_ids || []);
+    await useEngagement(a.engagement_id, 'evidence');
+    await forge();
+    if (fx().currentEngagement()?.quest?.handle !== a.handle) throw new Error('Switch to the quest contract first.');
+    $('forge-title-in').value = a.title || '';
+    $('forge-sev').value = a.severity || 'medium';
+    $('forge-notes').value = a.notes || '';
+    const matched = pickAsset($('forge-asset'), a.asset);
+    for (const k of ['summary', 'steps', 'supporting', 'impact']) $('forge-' + k).value = '';
+    $('forge-form').scrollIntoView({block: 'start'});
+    if (!matched && a.asset) toast(`Pick the asset yourself: "${a.asset}" is not one of the program's scope entries.`);
+    $('forge-ai').click();      // the same grounded draft as pressing "✦ Draft with the Fox"
+  }
+
+  window.FoxQuests = {actionCard, openReport, accept, selectQuest};
 
   // ------------------------------------------------------------------ Camp card
   async function camp() {

@@ -114,6 +114,19 @@ h1,h2,h3{color:var(--accent)}
   .fox-dock{border-left:0;border-top:1px solid var(--line)}
   .camp-grid{grid-template-columns:minmax(0,1fr)}
   .camp-right{min-height:560px}
+  /* One column: pages grow with their content and the window scrolls, instead of the
+     page and the docked Fox splitting a fixed-height box (which clipped Camp to the fox's ears). */
+  .rpg-wrap{height:auto;min-height:100vh}
+  .rpg-grid>.workspace{max-height:none;height:auto;min-height:0}
+  .workspace-view{overflow:visible;flex:none}
+  .camp-grid{height:auto}
+  .camp-left{overflow:visible}
+  .docked .dock-main{overflow:visible}
+  .terminal-view.docked .dock-main{overflow:hidden;height:70vh;min-height:420px}
+  .fox-dock{min-height:560px}
+  .fox-view .fox-dock{min-height:calc(100vh - 180px)}
+  /* the engagement bar wraps rather than pushing "Retreat" off the right edge */
+  .engagement-bar{flex-wrap:wrap}
 }
 @media(max-width:900px){
   :root{--nav:0px}

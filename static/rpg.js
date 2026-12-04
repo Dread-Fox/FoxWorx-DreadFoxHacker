@@ -22,8 +22,7 @@
   const WON = ['succeeded'];
   const FELL = ['failed'];
   const RETREAT = ['stopped', 'timed_out', 'output_limit', 'interrupted'];
-  const SPRITES = {idle: 'idle', ponder: 'ponder', research: 'research', review: 'review', raid: 'raid', done: 'done', ready: 'ready'};
-  const R = {pet: null, diag: null, jobs: [], proposals: [], rabbit: [], files: 0, busy: false, sprite: ''};
+  const R = {pet: null, diag: null, jobs: [], proposals: [], rabbit: [], files: 0, busy: false, drawn: ''};
 
   // ---------------------------------------------------------------- the docked Fox (one copilot, moved, never copied)
   function dock() {
@@ -100,7 +99,7 @@
     const out = [];
     if (s.mem.MemTotal && s.hpPct < 10) out.push(['danger', `⚠ Stronghold low on HP: ${gib(s.mem.MemAvailable)} of ${gib(s.mem.MemTotal)} memory left. New battles may fail.`, 'node']);
     if (R.diag && s.mana === 0) out.push(['danger', '⚠ No mana: every managed-job slot is in use. Wait for a battle to finish or retreat one.', 'jobs']);
-    if (R.proposals.length) out.push(['run', `🦉 ${R.proposals.length} order${R.proposals.length > 1 ? 's' : ''} await the Warden's seal. Nothing runs until you review and approve it.`, 'jobs']);
+    if (R.proposals.length) out.push(['run', `✦ ${R.proposals.length} order${R.proposals.length > 1 ? 's' : ''} await your seal. Nothing runs until you review and approve it.`, 'jobs']);
     const hunt = R.rabbit.find(r => ACTIVE.includes(r.status));
     if (hunt) out.push(['run', '🐇 On the hunt: a Rabbit Hole run is working inside its authorized target and budget.', 'fox']);
     box.replaceChildren(...out.map(([kind, msg, page]) => {
@@ -121,10 +120,17 @@
 
   function camp(s) {
     const p = R.pet;
-    const [state, mood] = spriteState();
-    const img = $('camp-sprite');
-    if (img && R.sprite !== state) { img.src = `/static/rpg/${SPRITES[state] || 'idle'}.webp`; R.sprite = state; }
-    $('camp-mood').textContent = mood;
+    // FoxWorx's own evolving kitsune (fox-art.js): its tails and face follow the companion's real stage and mood.
+    const [, doing] = spriteState();
+    const model = s.hatched ? p : {tails: 1, mood: 'Unhatched', foxfire: 0.5};
+    const key = `${model.tails}|${model.mood}|${model.foxfire}`;
+    const svg = $('camp-portrait');
+    if (svg && window.DreadFoxArt && R.drawn !== key) {
+      window.DreadFoxArt.render(svg, model);
+      svg.setAttribute('aria-label', s.hatched ? `${p.name}, a ${String(p.mood).toLowerCase()} fox spirit with ${p.tails} tail${p.tails > 1 ? 's' : ''}` : 'An unhatched fox spirit');
+      R.drawn = key;
+    }
+    $('camp-mood').textContent = doing;
     bar('camp-hp-fill', s.hpPct); bar('camp-mana-fill', pct(s.mana, s.manaMax)); bar('camp-xp-fill', s.xpPct);
     $('camp-hp').textContent = s.mem.MemTotal ? `${gib(s.mem.MemAvailable)} / ${gib(s.mem.MemTotal)}` : '–';
     $('camp-mana').textContent = R.diag ? `${s.mana} / ${s.manaMax}` : '–';

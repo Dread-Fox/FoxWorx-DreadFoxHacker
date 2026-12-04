@@ -16,7 +16,9 @@ h1,h2,h3{color:var(--accent)}
 #workbench:not([hidden]){display:block}
 .rpg-nav{position:fixed;top:0;bottom:0;left:0;width:var(--nav);display:flex;flex-direction:column;gap:2px;overflow-y:auto;
   background:var(--surface);border-right:1px solid var(--line);padding:10px 0 12px;z-index:30}
-.rpg-brand{color:var(--accent);font-weight:700;padding:6px 16px 14px;font-size:16px}
+.rpg-brand{display:flex;align-items:center;gap:10px;padding:6px 14px 14px}
+.rpg-brand strong{display:block;color:var(--text);letter-spacing:2px;font-size:14px}
+.rpg-brand small{display:block;color:var(--muted);font-size:8px;letter-spacing:1.5px}
 .rpg-nav button[role=tab]{border:0;border-radius:0;background:none;color:var(--text);padding:9px 10px 9px 16px;font-size:13px;
   justify-content:flex-start;text-align:left;min-height:40px;gap:10px;white-space:normal}
 .rpg-nav button[role=tab] .ic{width:22px;text-align:center;flex:0 0 auto}
@@ -31,7 +33,6 @@ h1,h2,h3{color:var(--accent)}
 .rpg-title{min-width:0}
 .rpg-title h1{margin:0;font-size:19px;letter-spacing:0;line-height:1.3;color:var(--accent)}
 .rpg-sub{color:var(--muted);font-size:12px}
-.pet-companion{display:none!important}
 .engagement-bar{padding:8px 20px}
 .scope-bar{padding:6px 20px}
 .scope-label{color:var(--accent)}
@@ -80,7 +81,7 @@ h1,h2,h3{color:var(--accent)}
 .camp-left{overflow:auto;padding:14px 16px}
 .camp-stage{position:relative;display:flex;justify-content:center;align-items:flex-end;height:250px;margin:0 0 12px;border-radius:10px;
   background:radial-gradient(ellipse at 50% 85%,#2a1a33 0%,var(--surface) 55%,var(--bg) 100%);overflow:hidden}
-.camp-stage img{height:240px;width:auto;image-rendering:pixelated}
+.camp-stage .camp-portrait{height:240px;width:240px}
 .camp-mood{position:absolute;top:10px;right:12px;background:var(--raised);color:var(--accent);border:1px solid var(--line);
   border-radius:999px;padding:3px 10px;font-size:12px}
 .rpg-bar-row{margin:0 0 9px}
@@ -104,10 +105,7 @@ h1,h2,h3{color:var(--accent)}
 .camp-journal{display:flex;flex-direction:column;gap:4px}
 .camp-journal-row{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:10px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--line)}
 
-/* ---- the Warden's seal on approvals */
-.warden-head{display:flex;gap:12px;align-items:center}
-.warden-head img{image-rendering:pixelated;border-radius:8px;background:var(--raised)}
-.warden-head h2{margin:2px 0 0}
+/* ---- your seal on approvals */
 #approval-dialog .primary{background:var(--accent);border-color:var(--accent)}
 
 /* ---- small screens: the page column slides in from the menu button */

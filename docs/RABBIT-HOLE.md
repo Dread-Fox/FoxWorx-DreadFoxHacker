@@ -74,6 +74,17 @@ status, lead count and decisions; choosing one shows its steps, results and lead
 (same ids, linked on the map with "carried" edges) and its objective, conclusion and next steps, so it follows open leads instead
 of repeating the old work. The new run still needs its own authorization and budget.
 
+### Contract debrief
+
+The **🧾 Debrief** tab (`foxworx/debrief.py`, `GET /api/engagements/{id}/debrief`) combines what every tool found on the contract:
+the leads of every hunt and leads parsed from the operator's own finished jobs, grouped by host, with totals, each hunt's
+conclusion, and a ranked **Worth a look** list. Each item cites the hunt step, tool, lead id and job that produced it. Rules
+flag CNAMEs to services outside the scope, names that do not resolve, template matches, interesting paths, console-style hosts,
+uncommon ports, auth walls and server errors; static assets and CDN bot challenges are ignored. Evidence from different tools is
+joined: a CNAME to an outside service plus an unresolvable name or failed requests to that host becomes one "Possible dangling
+record" item. The Fox's chat context includes a compact copy, so it can answer "what did we find overall?" with job ids. All of it
+is parsed, unverified tool output.
+
 ## Supplemental operator instructions
 
 While a run is active, the composer becomes **Send instruction**. Follow-ups steer the existing objective without changing targets, exclusions, privileges, elapsed time or remaining budget. Received instructions are shown as pending until applied before a model decision.

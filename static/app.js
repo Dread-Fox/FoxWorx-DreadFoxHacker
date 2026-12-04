@@ -1,5 +1,6 @@
 import terminalBundle from './vendor/xterm-bundle.js';
 import {createInvestigationGraph} from './graph.js';
+import {createDebrief} from './debrief.js';
 import {bindTerminalScroll} from './terminal-scroll.js';
 const {Terminal, FitAddon} = terminalBundle;
 const $ = id => document.getElementById(id);
@@ -86,7 +87,7 @@ async function selectEngagement(id){
   const eng=currentEng();$('scope-summary').textContent=eng.include.join(' · ');$('scope-summary').title=eng.include.join('\n');
   resetJobSelection();
   $('ai-job').replaceChildren(option('','No job selected'));$('share-output').checked=false;
-  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.rabbitPick=null;S.graph?.setEngagement(id);
+  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.rabbitPick=null;S.graph?.setEngagement(id);S.debrief?.setEngagement(id);
   $('rabbit-target-pick').dataset.touched='';populateRabbitTargets();$('rabbit-authorized').checked=false;
   await Promise.all([refreshJobs(),refreshTerminals(),refreshFiles(),refreshChat(),refreshRabbit()]);
   if(S.view==='team')await refreshTeam();
@@ -320,7 +321,7 @@ $('approval-form').onsubmit=async e=>{e.preventDefault();if(!$('approval-check')
   $('approval-dialog').close();switchTab('jobs');await refreshJobs();await selectJob(job.id);toast('Job accepted. Watch the recorded status and output; acceptance does not mean success.');
 }catch(err){$('approval-error').textContent=err.message;await refreshJobs();}finally{$('approve-run').disabled=!$('approval-check').checked;}};
 
-function switchTab(view){S.view=view;for(const name of ['camp','quests','fox','terminal','jobs','arsenal','intelligence','graph','evidence','dens','team','hardware','node','pet']){$('view-'+name).hidden=name!==view;$('tab-'+name).setAttribute('aria-selected',String(name===view));}if(view==='terminal')requestAnimationFrame(()=>S.fit?.fit());if(view==='intelligence'){refreshInventory().catch(e=>toast(e.message));storeRepos().catch(()=>{});pollStoreTasks().catch(()=>{});if(!intelName)searchIntelligence().catch(e=>toast(e.message));}if(view==='team')refreshTeam().catch(e=>toast(e.message));if(view==='dens')S.densUI?.refresh({force:true}).catch(e=>toast(e.message));if(view==='evidence')refreshFiles().catch(e=>toast(e.message));if(view==='graph')S.graph?.refresh(S.eng);if(view==='hardware')refreshHardware().catch(e=>toast(e.message));if(view==='node')refreshNode().catch(e=>toast(e.message));if(view==='pet')petUI.refresh({quiet:true}).then(()=>petUI.refreshChat({quiet:true}));document.dispatchEvent(new CustomEvent('foxworx:view',{detail:view}));}
+function switchTab(view){S.view=view;for(const name of ['camp','quests','fox','terminal','jobs','arsenal','intelligence','graph','debrief','evidence','dens','team','hardware','node','pet']){$('view-'+name).hidden=name!==view;$('tab-'+name).setAttribute('aria-selected',String(name===view));}if(view==='terminal')requestAnimationFrame(()=>S.fit?.fit());if(view==='intelligence'){refreshInventory().catch(e=>toast(e.message));storeRepos().catch(()=>{});pollStoreTasks().catch(()=>{});if(!intelName)searchIntelligence().catch(e=>toast(e.message));}if(view==='team')refreshTeam().catch(e=>toast(e.message));if(view==='dens')S.densUI?.refresh({force:true}).catch(e=>toast(e.message));if(view==='evidence')refreshFiles().catch(e=>toast(e.message));if(view==='graph')S.graph?.refresh(S.eng);if(view==='debrief')S.debrief?.refresh(S.eng);if(view==='hardware')refreshHardware().catch(e=>toast(e.message));if(view==='node')refreshNode().catch(e=>toast(e.message));if(view==='pet')petUI.refresh({quiet:true}).then(()=>petUI.refreshChat({quiet:true}));document.dispatchEvent(new CustomEvent('foxworx:view',{detail:view}));}
 window.foxworxSwitchTab=switchTab;
 // Shared with the RPG and Bounty Quest layers (rpg.js, quests.js): same session, CSRF and error handling.
 window.foxworx={api,toast,switchTab,typeInTerminal,refreshEngagements:async id=>{S.engagements=await api('/api/engagements');renderEngagementOptions();if(id)await selectEngagement(id);},currentEngagement:()=>currentEng(),refreshChatMode:()=>updateRabbitMode()};
@@ -831,6 +832,12 @@ setInterval(async()=>{if(!S.session||document.hidden||S.polling)return;S.polling
 window.addEventListener('online',()=>toast('Network restored. Reconnect a terminal if needed.'));
 window.addEventListener('offline',()=>toast('Browser is offline. Node processes may still be running; input is not queued for replay.'));
 S.graph=createInvestigationGraph({api,onJob:async id=>{switchTab('jobs');await refreshJobs();await selectJob(id);},toast});
+S.debrief=createDebrief({api,toast,
+  onJob:async id=>{switchTab('jobs');await refreshJobs();await selectJob(id);},
+  onHunt:async id=>{S.rabbitPick=id;switchTab('fox');$('ai-mode').value='rabbit';updateRabbitMode();await refreshRabbit();},
+  askFox:()=>{switchTab('fox');if($('ai-mode').value==='rabbit'){$('ai-mode').value='copilot';updateRabbitMode();}
+    $('chat-input').value='Debrief me on this contract: what have all the tools and hunts found overall? Group it by host, explain what the evidence suggests when you put it together, name the most promising leads to test next and why, and cite the job ids.';
+    $('chat-form').requestSubmit();}});
 const petUI=window.DreadFoxUI({api,$,text,toast,openPet:()=>switchTab('pet')});
 S.densUI=window.DreadFoxDens?window.DreadFoxDens({api,$,toast,useInCopilot:message=>{$('chat-input').value=message;$('chat-input').focus();toast('Placed in your Copilot box. Review it before sending; nothing runs without your approval.');}}):null;
 setInterval(()=>{if(S.session&&S.view==='dens'&&!document.hidden)S.densUI?.refresh().catch(()=>{});},3000);

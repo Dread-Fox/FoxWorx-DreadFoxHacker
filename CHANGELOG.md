@@ -1,3 +1,11 @@
+## Unreleased — Contract Debrief
+
+- **🧾 Debrief tab:** everything every tool found on the selected contract, combined: leads from every hunt plus leads parsed from the operator's own jobs, grouped by host (ports, HTTP, DNS, endpoints, failed requests, tools, hunts), totals, and each hunt's conclusion and next steps. Every item links to the job and step that produced it.
+- **Worth a look**, ranked by plain rules: CNAMEs to outside services, names that do not resolve, template matches, admin/login/debug/config/API-doc paths, console-style hosts, uncommon ports, auth walls and server errors. Static assets and CDN bot challenges are not flagged; repeats are grouped per host.
+- **Combined evidence:** a CNAME to an outside service plus a name that does not resolve, or plus failed requests to that host, becomes one "Possible dangling record" item citing both.
+- **The Fox knows it:** chat (Lore and Scheme) receives a compact debrief, so "what did we find overall?" is answered from all tools and hunts with job ids. **🦊 Ask the Fox to sum it up** sends that question.
+- API: `GET /api/engagements/{id}/debrief`. Tests: `tests/test_debrief.py`.
+
 ## Unreleased — Hunt evidence chains and parallel branches
 
 - **Leads from every tool:** each successful Hunt job is parsed into numbered, in-scope leads (hosts, open ports, URLs, paths, template matches, HTTP/DNS/TLS lines). Out-of-scope names are dropped and counted. Each step records a one-line result saying what it found, shown in the Hunt panel and on the map instead of a bare "succeeded".

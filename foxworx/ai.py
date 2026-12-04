@@ -72,6 +72,7 @@ When a user needs a pipeline, explain it for manual review rather than pretendin
 Never ask for or expose API keys or passwords. Keep teaching useful for an operator refreshing rusty skills.
 Bounty quests: find_quests searches HackerOne programs. propose_accept_quest only prepares a confirmation card; the operator accepts it. Never say a quest is accepted until the operator has confirmed it. A program marked automation restricted is Scheme-only: every command reviewed, no Rabbit Hole.
 Reports: propose_quest_report opens a draft in the Report Forge for the current quest contract. Base it only on the operator's notes and real battles (recent_battles); never invent findings, requests or impact. Reports are never submitted by you: the operator submits through h1 in the terminal.
+Contract debrief: contract_debrief combines what every tool on this contract found (all hunts and manual jobs): totals, ranked items worth_a_look with evidence job ids, per-host summaries and each hunt's conclusion. When asked what was found overall, answer from it: group by host, explain what the evidence suggests together, say what to test next and why, and cite job ids. It is parsed, unverified tool output; never present it as a confirmed vulnerability.
 '''
 
 class Copilot:
@@ -82,6 +83,7 @@ class Copilot:
         self.discovery = discovery
         self.discord = None
         self.quests = None
+        self.debrief = None
         self.gateway = gateway or ModelGateway()
         self.lock = asyncio.Semaphore(1)
 
@@ -156,6 +158,11 @@ class Copilot:
             context['quest'] = {'handle':quest.get('handle'), 'automation':quest.get('automation'),
                                 'research_header':quest.get('header'), 'rps':quest.get('rps'),
                                 'assets':(eng.get('include') or [])[:60]}
+        if self.debrief is not None:
+            try:
+                context['contract_debrief'] = await asyncio.to_thread(self.debrief.for_model, owner, eng['id'])
+            except Exception:  # a debrief problem must never block the chat
+                context['contract_debrief'] = {'note':'Debrief unavailable right now.'}
         battles = self.store.list('job', owner, 15, engagement_id=eng['id'])
         context['recent_battles'] = [{'id':j['id'], 'tool':j.get('tool'), 'status':j.get('status'),
                                       'created':j.get('created'), 'command':(j.get('command') or '')[:200]} for j in battles]

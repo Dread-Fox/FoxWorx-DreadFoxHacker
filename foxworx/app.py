@@ -29,6 +29,7 @@ from .ai import Copilot, redact
 from .quests import Quests
 from .rabbit import RabbitRunner
 from .operation_graph import InvestigationGraph
+from .debrief import Debrief
 from .codex_agent import CodexAgent
 from .claude_agent import ClaudeAgent
 from .discord_team import DiscordTeam, clean
@@ -111,6 +112,8 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
     quests = Quests(cfg,store,jobs,providers,ai.gateway,redact)
     ai.quests = quests                                # the Fox can find quests and prepare cards; only clicks act
     rabbit.quests = quests                            # Hunt reads the program's policy and rules at run start
+    debrief = Debrief(store, rabbit, cfg.state/'jobs')
+    ai.debrief = debrief                              # the Fox can answer "what did we find overall?"
 
     def tool_installed(name: str) -> None:
         # Recognise a freshly installed tool at once: rescan and rebuild the agent's tool search.
@@ -1045,6 +1048,11 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
         if p['status'] == 'pending':
             p['status']='dismissed'; store.put('proposal',owner,p)
         return {'status':p['status']}
+
+    @app.get('/api/engagements/{id}/debrief')
+    async def debrief_read(id: str, request: Request):
+        owner = await actor(request)
+        return await asyncio.to_thread(debrief.get, owner, id)
 
     @app.get('/api/engagements/{id}/graph')
     async def graph_read(id: str, request: Request):

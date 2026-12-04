@@ -17,6 +17,8 @@ from .models import AISelection, AIKeyChange
 PROVIDERS = {
     'openai': {'label':'OpenAI', 'prefix':'openai/', 'cloud':True, 'examples':['gpt-4o','gpt-4.1','gpt-5']},
     'codex': {'label':'Codex · ChatGPT', 'prefix':'codex/', 'cloud':True, 'examples':['default']},
+    'claude': {'label':'Claude · subscription', 'prefix':'claude/', 'cloud':True,
+               'examples':['default','fable','opus','sonnet','haiku','claude-fable-5-2','claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']},
     'anthropic': {'label':'Anthropic Claude', 'prefix':'anthropic/', 'cloud':True, 'examples':['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5','claude-fable-5-2'], 'discover':True},
     'gemini': {'label':'Google Gemini', 'prefix':'gemini/', 'cloud':True, 'examples':['gemini-2.5-pro','gemini-2.5-flash']},
     'xai': {'label':'xAI Grok', 'prefix':'xai/', 'cloud':True, 'examples':['grok-4']},
@@ -47,6 +49,8 @@ def normalize_model(provider: str, model: str) -> str:
     prefix = PROVIDERS[provider]['prefix']
     if provider == 'codex' and not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}', model):
         raise ValueError('Enter a Codex model ID or default, without a provider prefix')
+    if provider == 'claude' and not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}', model):
+        raise ValueError('Enter a Claude model ID, an alias such as opus, or default')
     if not MODEL_RE.fullmatch(model) or model.startswith(('/', '.')) or '..' in model or model.endswith('/'):
         raise ValueError('Invalid model identifier')
     # A model identifier may include a slash (namespaced HF/hosted models), but
@@ -74,9 +78,10 @@ def owner_id(owner: str, suffix: str) -> str:
 
 
 class ProviderManager:
-    def __init__(self, cfg, store, codex=None):
+    def __init__(self, cfg, store, codex=None, claude=None):
         self.cfg, self.store = cfg, store
         self.codex = codex
+        self.claude = claude
         salt = b'foxworx-ai-credential-encryption-v2.1\0'
         self.fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(salt+(cfg.ai_encryption_key or cfg.secret).encode()).digest()))
         self.endpoints = dict(LOCAL_ENDPOINTS)
@@ -98,7 +103,7 @@ class ProviderManager:
         return str(getattr(self.cfg, ENV_KEYS.get(provider,''), '') or '')
 
     def set_key(self, owner: str, provider: str, change: AIKeyChange) -> None:
-        if provider == 'codex' or provider not in PROVIDERS or not PROVIDERS[provider]['cloud'] and provider not in ('custom','lmstudio','vllm'):
+        if provider in ('codex','claude') or provider not in PROVIDERS or not PROVIDERS[provider]['cloud'] and provider not in ('custom','lmstudio','vllm'):
             raise HTTPException(400,'API credentials are not applicable for this provider')
         secret = change.api_key.strip()
         if not secret or len(secret) > 4096 or any(ord(c)<32 for c in secret):
@@ -144,6 +149,11 @@ class ProviderManager:
                 raise HTTPException(503,'Codex CLI is not installed or is not on the configured tool path.')
             return {'provider':provider,'model':model,'model_id':choice['model'],
                     'owner':owner,'api_key':'','api_base':''}
+        if provider == 'claude':
+            if not self.claude or not self.claude.installed():
+                raise HTTPException(503,'Claude Code is not installed or is not on the configured tool path.')
+            return {'provider':provider,'model':model,'model_id':choice['model'],
+                    'owner':owner,'api_key':'','api_base':''}
         key=self.resolve_key(owner,provider)
         endpoint = ''
         if PROVIDERS[provider]['cloud']:
@@ -160,9 +170,9 @@ class ProviderManager:
         rows=[]
         for key, info in PROVIDERS.items():
             credential=bool(self.store.get('ai_key',owner_id(owner,key),owner)) or bool(getattr(self.cfg,ENV_KEYS.get(key,''),''))
-            native = key == 'codex'
+            native = key in ('codex','claude')
             rows.append({'id':key,'label':info['label'],'cloud':info['cloud'], 'requires_key':info['cloud'] and not native,
-                         'auth_method':'chatgpt' if native else 'api_key',
+                         'auth_method':{'codex':'chatgpt','claude':'claude_subscription'}.get(key,'api_key'),
                          'requires_endpoint':not info['cloud'],
                          'has_key':credential,'examples':info['examples'],'discover':bool(info.get('discover')),'endpoints':self.endpoints_for(key),
                          'tool_support':'model-dependent; unverified until tested'})
@@ -172,9 +182,13 @@ class ProviderManager:
                 normalize_model(provider,selection['model'])
                 if provider == 'codex':
                     ready = bool(self.codex and self.codex.installed() and self.codex.accounts.get(owner,{}).get('connected'))
+                elif provider == 'claude':
+                    ready = bool(self.claude and self.claude.installed() and self.claude.accounts.get(owner,{}).get('connected'))
                 else:
                     ready = (bool(self.store.get('ai_key',owner_id(owner,provider),owner)) or bool(getattr(self.cfg,ENV_KEYS.get(provider,''),''))) if PROVIDERS[provider]['cloud'] else selection['endpoint_id'] in {r['id'] for r in self.endpoints_for(provider)}
             except ValueError: pass
         return {'selected':selection,'providers':rows,'ready':ready,
-                'engine_installed':bool(self.codex and self.codex.installed()) if provider == 'codex' else importlib.util.find_spec('litellm') is not None,
+                'engine_installed':(bool(self.codex and self.codex.installed()) if provider == 'codex' else
+                                    bool(self.claude and self.claude.installed()) if provider == 'claude' else
+                                    importlib.util.find_spec('litellm') is not None),
                 'notice':'Keys encrypted on this Pi. Cloud requests leave the Pi. Endpoint choices are administrator controlled; model tool calling is not guaranteed.'}

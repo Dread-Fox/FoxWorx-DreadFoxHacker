@@ -19,7 +19,7 @@ from .config import Settings, ROOT
 from .auth import Auth, SESSION_COOKIE
 from .accounts import Accounts
 from .store import Store
-from .models import ToolNote, Login, Engagement, ProposalSpec, Approval, SessionSpec, ChatSpec, ArgumentText, AISelection, AIKeyChange, PetName, PetCare, PetTracking, PetChatMessage, PetChatMode, PetChatFocus, PetContextToggle, RabbitSpec, RegisteredProposalSpec, QuestReport, QuestReportSave, QuestDraft
+from .models import ToolNote, Login, Engagement, ProposalSpec, Approval, SessionSpec, ChatSpec, ArgumentText, AISelection, AIKeyChange, ClaudeAccount, ClaudeLoginCode, PetName, PetCare, PetTracking, PetChatMessage, PetChatMode, PetChatFocus, PetContextToggle, RabbitSpec, RegisteredProposalSpec, QuestReport, QuestReportSave, QuestDraft
 from .registry import Registry, ToolDiscovery
 from .models import RabbitMessage
 from .tool_intelligence import ToolIntelligence
@@ -30,6 +30,7 @@ from .quests import Quests
 from .rabbit import RabbitRunner
 from .operation_graph import InvestigationGraph
 from .codex_agent import CodexAgent
+from .claude_agent import ClaudeAgent
 from .discord_team import DiscordTeam, clean
 from .providers import ProviderManager, PROVIDERS, ANTHROPIC_MODELS_URL
 from .model_gateway import ModelGateway
@@ -102,9 +103,10 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
     knowledge = ToolIntelligence(cfg,registry)
     discovery = ToolDiscovery(registry,cfg.state)
     codex = CodexAgent(cfg,store,jobs)
-    providers = ProviderManager(cfg,store,codex=codex)
+    claude = ClaudeAgent(cfg,store,jobs)
+    providers = ProviderManager(cfg,store,codex=codex,claude=claude)
     ai = Copilot(cfg, store, registry, jobs, providers=providers, knowledge=knowledge,discovery=discovery,
-                 gateway=ModelGateway(codex=codex))
+                 gateway=ModelGateway(codex=codex,claude=claude))
     rabbit = RabbitRunner(cfg,store,jobs,providers,ai.gateway,knowledge=knowledge,discovery=discovery)
     quests = Quests(cfg,store,jobs,providers,ai.gateway,redact)
 
@@ -214,6 +216,7 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
         await discord.shutdown()
         await rabbit.shutdown()
         await codex.shutdown()
+        await claude.shutdown()
         await jobs.shutdown()
         await terminals.shutdown()
         await asyncio.to_thread(discovery.close)
@@ -230,6 +233,7 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
     app.state.rabbit = rabbit
     app.state.graph = graph
     app.state.codex = codex
+    app.state.claude = claude
     app.state.discord = discord
     app.state.pet = pet
     app.state.pet_chat = pet_chat
@@ -242,6 +246,11 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
             try:await codex.status(owner)
             except HTTPException as exc:
                 codex.accounts.pop(owner,None)
+                error=str(exc.detail)
+        elif providers.selection(owner)['provider']=='claude':
+            try:await claude.status(owner)
+            except HTTPException as exc:
+                claude.accounts.pop(owner,None)
                 error=str(exc.detail)
         status=providers.describe(owner)
         if error:status['provider_error']=error
@@ -598,6 +607,32 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
 
     # Provider sign-in remains first-party managed. Legacy history endpoints
     # preserve old records without forwarding them into shared chat context.
+    @app.get('/api/claude/status')
+    async def claude_status(request: Request):
+        return await claude.status(await actor(request))
+
+    @app.post('/api/claude/account')
+    async def claude_account(spec: ClaudeAccount, request: Request):
+        owner=await actor(request,True)
+        claude.select(owner,spec.account)
+        return await claude.status(owner)
+
+    @app.post('/api/claude/login')
+    async def claude_login(spec: ClaudeAccount, request: Request):
+        return await claude.login(await actor(request,True),spec.account)
+
+    @app.post('/api/claude/login/code')
+    async def claude_login_code(spec: ClaudeLoginCode, request: Request):
+        return await claude.login_code(await actor(request,True),spec.account,spec.code)
+
+    @app.post('/api/claude/logout')
+    async def claude_logout(spec: ClaudeAccount, request: Request):
+        return await claude.logout(await actor(request,True),spec.account)
+
+    @app.post('/api/claude/interrupt')
+    async def claude_interrupt(request: Request):
+        return await claude.interrupt(await actor(request,True))
+
     @app.get('/api/codex/status')
     async def codex_status(request: Request):
         return await codex.status(await actor(request))
@@ -653,6 +688,9 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
         if provider=='codex':
             if endpoint_id:raise HTTPException(422,'Codex does not use a local inference endpoint.')
             return {'models':await codex.models(owner),'endpoint_id':''}
+        if provider=='claude':
+            if endpoint_id:raise HTTPException(422,'Claude does not use a local inference endpoint.')
+            return {'models':await claude.models(owner),'endpoint_id':''}
         import httpx
         if provider=='anthropic':
             # Anthropic's own Models API at a fixed URL, with the caller's saved key.

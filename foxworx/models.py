@@ -74,9 +74,18 @@ class ArgumentText(StrictModel):
     text: str = Field(default="", max_length=16000)
 
 class AISelection(StrictModel):
-    provider: Literal['openai','codex','anthropic','gemini','xai','deepseek','mistral','ollama','lmstudio','vllm','custom']
+    provider: Literal['openai','codex','claude','anthropic','gemini','xai','deepseek','mistral','ollama','lmstudio','vllm','custom']
     model: str = Field(min_length=1,max_length=160)
     endpoint_id: str = Field(default='',max_length=40)
+
+class ClaudeAccount(StrictModel):
+    account: Literal['main','backup']
+
+
+class ClaudeLoginCode(StrictModel):
+    account: Literal['main','backup']
+    code: str = Field(min_length=1,max_length=1024)
+
 
 class AIKeyChange(StrictModel):
     api_key: str = Field(min_length=1,max_length=4096)

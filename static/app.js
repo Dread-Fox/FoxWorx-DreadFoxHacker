@@ -7,7 +7,7 @@ const S = {session:null, csrf:'', engagements:[], eng:'', tools:[], profiles:{},
   proposal:null, jobs:[], selectedJob:'', deletingJob:'', outputOffset:0, outputText:'', term:null, fit:null,
   terminalId:'', ws:null, reconnectTimer:null, reconnectTries:0, view:'camp', limit:80,
   graph:null, polling:false, editingEngagement:'', chatBusy:false, toastTimer:null, rabbitRun:null, rabbitTimer:null, rabbitPolicy:null,
-  codex:{installed:false,connected:false,busy:false}, hardware:null, teamLoading:false};
+  codex:{installed:false,connected:false,busy:false}, claude:{installed:false,connected:false,busy:false,accounts:{}}, hardware:null, teamLoading:false};
 const active = status => ['queued','running','stopping'].includes(status);
 const finishedJob = status => ['succeeded','failed','stopped','timed_out','output_limit','interrupted'].includes(status);
 const bytes = n => n >= 1073741824 ? (n/1073741824).toFixed(1)+' GiB' : n >= 1048576 ? (n/1048576).toFixed(1)+' MiB' : n >= 1024 ? (n/1024).toFixed(1)+' KiB' : n+' B';
@@ -420,6 +420,7 @@ async function refreshChat(){const eid=S.eng;const messages=await api('/api/chat
 function addMessage(role,value,proposals=[]){const empty=$('chat-messages').querySelector('.chat-empty');empty?.remove();const message=text('div','','message '+role);message.append(text('span',role==='user'?'You':'FOXWORX','speaker'),text('span',value));for(const p of proposals){const b=text('button','Review '+p.tool+' proposal','primary');b.onclick=()=>showApproval(p);message.append(b);}$('chat-messages').append(message);$('chat-messages').scrollTop=$('chat-messages').scrollHeight;}
 function rabbitMode(){return $('ai-mode').value==='rabbit';}
 function selectedCodex(){return S.aiSettings?.selected.provider==='codex';}
+function selectedClaude(){return S.aiSettings?.selected.provider==='claude';}
 function updateRabbitMode(){
   $('rabbit-config').hidden=!rabbitMode();
   $('rabbit-progress').hidden=!rabbitMode()||!S.rabbitRun;
@@ -549,12 +550,58 @@ $('codex-signout').onclick=handle(async()=>{
   await refreshCodexStatus();toast('Codex ChatGPT account disconnected from this FOXWORX profile.');
 });
 
+async function refreshClaudeStatus(){
+  const info=await api('/api/claude/status');S.claude={...S.claude,...info};
+  const acct=$('claude-account').value||info.active||'main',row=(info.accounts||{})[acct]||{};
+  if(info.active&&document.activeElement!==$('claude-account'))$('claude-account').value=info.active;
+  const shown=(info.accounts||{})[$('claude-account').value]||row,pending=!!shown.login?.pending;
+  $('claude-badge').textContent=!info.installed?'Not installed':info.connected?`${info.active==='backup'?'Backup':'Main'} connected`:'Not signed in';
+  $('claude-account-status').textContent=!info.installed?'Install the official Claude Code CLI on this machine to use this provider.':
+    shown.connected?`Signed in${shown.plan?' · '+shown.plan+' plan':''}${shown.email?' · '+shown.email:''}.${$('claude-account').value===info.active?' In use now.':''}`:
+    pending?'Sign-in started: approve it on claude.ai, then paste the code below.':shown.login?.error||'This account is not signed in.';
+  $('claude-signin').hidden=!info.installed||!!shown.connected;
+  $('claude-signin').disabled=!!info.busy||pending;
+  $('claude-signout').hidden=!shown.connected;$('claude-signout').disabled=!!info.busy;
+  $('claude-stop').hidden=!info.busy;
+  if(!pending){$('claude-device').hidden=true;$('claude-code').value='';}
+  if(selectedClaude()){const selection=S.aiSettings.selected,status=await api('/api/ai/settings');if(selectedClaude()&&S.aiSettings.selected===selection)applyAIReadiness(status);}
+  syncRabbitSubmit();return info;
+}
+$('claude-refresh').onclick=handle(refreshClaudeStatus);
+$('claude-account').onchange=handle(async()=>{
+  await api('/api/claude/account','POST',{account:$('claude-account').value});
+  toast(`FOXWORX now uses the ${$('claude-account').value} Claude account.`);await refreshClaudeStatus();
+});
+$('claude-signin').onclick=handle(async()=>{
+  const account=$('claude-account').value;$('claude-signin').disabled=true;
+  try{
+    const r=await api('/api/claude/login','POST',{account});
+    $('claude-verify-url').href=r.verification_url;$('claude-device').hidden=false;$('claude-code').value='';
+    $('claude-account-status').textContent='Sign-in started: approve it on claude.ai, then paste the code below.';
+  }finally{await refreshClaudeStatus();$('claude-device').hidden=!$('claude-verify-url').getAttribute('href');}
+});
+$('claude-code-send').onclick=handle(async()=>{
+  const code=$('claude-code').value.trim();if(!code)throw new Error('Paste the code claude.ai showed you.');
+  $('claude-code-send').disabled=true;
+  try{
+    await api('/api/claude/login/code','POST',{account:$('claude-account').value,code});
+    $('claude-verify-url').removeAttribute('href');
+  }finally{$('claude-code-send').disabled=false;await refreshClaudeStatus();}
+  toast(S.claude.accounts?.[$('claude-account').value]?.connected?'Claude account signed in.':'Sign-in did not finish. Start again.');
+});
+$('claude-stop').onclick=handle(async()=>{await api('/api/claude/interrupt','POST',{});toast('Claude request stopped.');await refreshClaudeStatus();});
+$('claude-signout').onclick=handle(async()=>{
+  const account=$('claude-account').value;
+  if(!confirm(account==='main'?'Sign out of your MAIN Claude account on this machine? This also signs out your own Claude Code and the DreadFox trading app.':'Sign out of the backup Claude account? The DreadFox trading app uses it too.'))return;
+  await api('/api/claude/logout','POST',{account});await refreshClaudeStatus();toast(`Signed out of the ${account} Claude account.`);
+});
+
 $('ai-mode').addEventListener('change',updateRabbitMode);
 function stopRabbitPolling(){if(S.rabbitTimer){clearInterval(S.rabbitTimer);S.rabbitTimer=null;}}
 function syncRabbitSubmit(){
   const running=rabbitMode()&&S.rabbitRun&&['queued','running','stopping'].includes(S.rabbitRun.status);
   $('send-chat').textContent=running?'Send instruction':rabbitMode()?'Authorize & run':'Send';
-  $('send-chat').disabled=S.chatBusy||(running?S.rabbitRun.status==='stopping':(!S.session?.ai_configured||(selectedCodex()&&S.codex.busy)||(rabbitMode()&&S.rabbitPolicy?.status!=='active')));
+  $('send-chat').disabled=S.chatBusy||(running?S.rabbitRun.status==='stopping':(!S.session?.ai_configured||(selectedCodex()&&S.codex.busy)||(selectedClaude()&&S.claude.busy)||(rabbitMode()&&S.rabbitPolicy?.status!=='active')));
   $('rabbit-config').hidden=!rabbitMode()||Boolean(running);
   $('chat-input').maxLength=running?4000:12000;
   $('chat-input').placeholder=running?'Steer this task before its next action. Targets and budget stay fixed…':rabbitMode()?'Describe a specific objective for the authorized target…':'Describe your objective or ask about a tool…';
@@ -702,7 +749,7 @@ $('hardware-filter').oninput=renderHardwareBus;
 function renderNode(data){const h=data.hardware||{},g=h.gpus||[];$('resource-summary').textContent=`${bytes(data.free_disk_bytes)} free · ${data.active_jobs}/${data.max_jobs} jobs`;$('node-cards').replaceChildren();for(const [value,label] of [[data.architecture,'Architecture'],[`${h.gpu_count??0} NVIDIA`, 'GPU devices'],[bytes(data.free_disk_bytes),'Disk available'],[data.installed_executables,'Discovered executables'],[`${data.active_jobs} / ${data.max_jobs}`,'Managed jobs']]){const card=text('div','','node-card');card.append(text('strong',value),text('small',label));$('node-cards').append(card);}const dl=text('dl','','metadata');metadata(dl,[['Host',data.host],['Host profile',h.profile||'Unknown'],['Distribution',h.distro||'Unknown'],['Logical CPUs',h.cpu_count||'—'],['NVIDIA status',h.gpu_status||'Not checked'],['Local Ollama executable',h.ollama_installed?'Found':'Not found'],['GPU detail',g.length?g.map(x=>`${x.index}: ${x.name} (${x.memory_mib} MiB VRAM, ${x.free_mib} MiB free)`).join(' • '):'No NVIDIA devices reported'],['Auth mode',data.mode],['Linux UID',data.uid],['Python',data.python],['AI provider',data.ai_provider||'Not selected'],['AI model',data.ai_model||'Not configured'],['Curated tools',`${data.curated_installed} installed / ${data.curated_total} described`],['State',data.state_directory],['Configuration',data.config_file],['Job timeout',data.limits.job_timeout_seconds+' seconds'],['Per-job output',bytes(data.limits.job_log_bytes)]]);$('node-details').replaceChildren(dl,...([...data.warnings,...(h.warnings||[])]).map(w=>text('p',w,'notice')));}
 async function refreshNode(){renderNode(await api('/api/diagnostics'));}
 $('refresh-node').onclick=handle(refreshNode);$('load-audit').onclick=handle(async()=>{$('audit-output').textContent=(await api('/api/audit')).map(x=>`${x.ts}  ${x.action}  ${x.details}`).join('\n') || 'No recorded events.';});
-setInterval(async()=>{if(!S.session||document.hidden||S.polling)return;S.polling=true;try{await refreshJobs();if(S.view==='graph')await S.graph?.refresh(S.eng);if(S.view==='node')await refreshNode();if(selectedCodex()||($('ai-settings-dialog').open&&$('ai-provider').value==='codex'))await refreshCodexStatus();}catch(e){if(e.status===401)$('terminal-state').textContent='Authentication expired. Reload and sign in again.';}finally{S.polling=false;}},3000);
+setInterval(async()=>{if(!S.session||document.hidden||S.polling)return;S.polling=true;try{await refreshJobs();if(S.view==='graph')await S.graph?.refresh(S.eng);if(S.view==='node')await refreshNode();if(selectedCodex()||($('ai-settings-dialog').open&&$('ai-provider').value==='codex'))await refreshCodexStatus();if($('ai-settings-dialog').open&&$('ai-provider').value==='claude'&&Object.values(S.claude.accounts||{}).some(a=>a.login?.pending))await refreshClaudeStatus();}catch(e){if(e.status===401)$('terminal-state').textContent='Authentication expired. Reload and sign in again.';}finally{S.polling=false;}},3000);
 window.addEventListener('online',()=>toast('Network restored. Reconnect a terminal if needed.'));
 window.addEventListener('offline',()=>toast('Browser is offline. Node processes may still be running; input is not queued for replay.'));
 S.graph=createInvestigationGraph({api,onJob:async id=>{switchTab('jobs');await refreshJobs();await selectJob(id);},toast});
@@ -716,8 +763,9 @@ boot();
 S.aiSettings=null;
 function currentProvider(){return S.aiSettings?.providers.find(p=>p.id===$('ai-provider').value);}
 function showProviderControls(){
-  const p=currentProvider(),native=p?.id==='codex';
-  $('codex-config').hidden=!native;
+  const p=currentProvider(),native=p?.id==='codex'||p?.id==='claude';
+  $('codex-config').hidden=p?.id!=='codex';
+  $('claude-config').hidden=p?.id!=='claude';
   const endpoints=p?.endpoints||[];
   $('ai-endpoint').replaceChildren(...endpoints.map(e=>option(e.id,e.label)));
   if(endpoints.length){const old=S.aiSettings.selected;$('ai-endpoint').value=old.provider===p.id&&endpoints.some(e=>e.id===old.endpoint_id)?old.endpoint_id:endpoints[0].id;}
@@ -728,15 +776,16 @@ function showProviderControls(){
   $('ai-key-section').hidden=!p||native||p.id==='ollama';
   $('ai-key-status').textContent=p?.has_key?'Credential configured':'No saved credential';
   $('ai-model-options').replaceChildren(...(p?.examples||[]).map(m=>option(m,m)));
-  $('ai-provider-note').textContent=!p?'Select a provider to see its requirements.':native?'Sign in with ChatGPT. Use default for Codex’s default model, discover models, or enter an exact model ID. Works with all three assistance modes.':(p.cloud?'Cloud provider · API key required.':'Local/self-hosted · approved endpoint required.')+' Tool calling: '+p.tool_support;
-  if(native)refreshCodexStatus().catch(e=>{$('codex-status').textContent=e.message;});
+  $('ai-provider-note').textContent=!p?'Select a provider to see its requirements.':p.id==='claude'?'Signed in through Claude Code with your Claude subscription. default lets Claude Code choose; fable, opus, sonnet and haiku always mean the newest of that family.':native?'Sign in with ChatGPT. Use default for Codex’s default model, discover models, or enter an exact model ID. Works with all three assistance modes.':(p.cloud?'Cloud provider · API key required.':'Local/self-hosted · approved endpoint required.')+' Tool calling: '+p.tool_support;
+  if(p?.id==='codex')refreshCodexStatus().catch(e=>{$('codex-status').textContent=e.message;});
+  if(p?.id==='claude')refreshClaudeStatus().catch(e=>{$('claude-account-status').textContent=e.message;});
 }
 function applyAIReadiness(status){
   S.aiSettings=status;
-  const operational=status.ready&&status.engine_installed,sel=status.selected,native=sel.provider==='codex';
-  $('ai-badge').textContent=operational?'Ready':native?(status.engine_installed?'Sign in':'Install Codex'):(status.ready?'Install engine':'Not configured');
+  const operational=status.ready&&status.engine_installed,sel=status.selected,native=sel.provider==='codex',claudeSel=sel.provider==='claude';
+  $('ai-badge').textContent=operational?'Ready':claudeSel?(status.engine_installed?'Sign in':'Install Claude Code'):native?(status.engine_installed?'Sign in':'Install Codex'):(status.ready?'Install engine':'Not configured');
   $('ai-setup-note').hidden=operational;
-  $('ai-setup-note').textContent=native?(status.engine_installed?'Sign in with ChatGPT using Provider & model to use the selected Codex model.':'Install the official Codex CLI and add its executable directory to FOXWORX’s tool path.'):(status.ready&&!status.engine_installed?'Install the AI engine on this node to use the selected model.':'Choose a provider and model using Provider & model. Cloud providers use API keys; Codex uses ChatGPT sign-in.');
+  $('ai-setup-note').textContent=claudeSel?(status.engine_installed?'Sign in to a Claude account in Provider & model to use your Claude subscription.':'Install the official Claude Code CLI on this machine.'):native?(status.engine_installed?'Sign in with ChatGPT using Provider & model to use the selected Codex model.':'Install the official Codex CLI and add its executable directory to FOXWORX’s tool path.'):(status.ready&&!status.engine_installed?'Install the AI engine on this node to use the selected model.':'Choose a provider and model using Provider & model. Cloud providers use API keys; Codex uses ChatGPT sign-in.');
   if(status.provider_error)$('ai-setup-note').textContent=status.provider_error;
   if(S.session)S.session.ai_configured=operational;
   $('ai-selection-label').textContent=sel.provider&&sel.model?`${status.providers.find(p=>p.id===sel.provider)?.label||sel.provider} · ${sel.model}`:'No model selected · configure AI';
@@ -758,7 +807,7 @@ async function refreshAISettings(preserveDraft=false){
 }
 $('ai-settings-open').onclick=handle(async()=>{$('ai-key').value='';await refreshAISettings();$('ai-settings-error').textContent='';$('ai-settings-result').textContent='';openDialog('ai-settings-dialog');});
 $('ai-settings-dialog').addEventListener('close',()=>{$('ai-key').value='';});
-$('ai-provider').onchange=()=>{$('ai-model').value=$('ai-provider').value==='codex'?'default':'';$('ai-key').value='';showProviderControls();};
+$('ai-provider').onchange=()=>{$('ai-model').value=['codex','claude'].includes($('ai-provider').value)?'default':'';$('ai-key').value='';showProviderControls();};
 const aiAction=fn=>async event=>{try{$('ai-settings-error').textContent='';await fn(event);}catch(exc){$('ai-settings-error').textContent=exc.message;if($('ai-settings-result').textContent.endsWith('…'))$('ai-settings-result').textContent='';}};
 $('ai-settings-form').onsubmit=aiAction(async e=>{e.preventDefault();$('ai-settings-error').textContent='';
   const p=currentProvider();if(!p)throw new Error('Choose an AI provider.');
@@ -779,7 +828,7 @@ $('ai-clear-key').onclick=aiAction(async()=>{
   $('ai-settings-result').textContent='Your saved credential was cleared.';
 });
 $('ai-discover').onclick=aiAction(async()=>{
-  const p=currentProvider();if(!p||(p.cloud&&p.id!=='codex'&&!p.discover))return;
+  const p=currentProvider();if(!p||(p.cloud&&!['codex','claude'].includes(p.id)&&!p.discover))return;
   $('ai-settings-result').textContent='Discovering available model IDs…';
   const result=await api('/api/ai/models?provider='+encodeURIComponent(p.id)+'&endpoint_id='+encodeURIComponent(p.cloud?'':$('ai-endpoint').value));
   $('ai-model-options').replaceChildren(...result.models.map(m=>option(m,m)));

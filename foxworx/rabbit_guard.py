@@ -92,7 +92,7 @@ _FILE_SUFFIXES = frozenset({
     'nse', 'lua', 'db', 'sqlite', 'sql', 'bak', 'old', 'tmp', 'key', 'pem', 'crt', 'cer', 'req', 'rules', 'dic',
     'hash', 'hashes', 'pot', 'potfile', 'hccapx', 'hc22000', 'so', 'bin', 'exe', 'dll', 'jar', 'war', 'apk',
 })
-_SENSITIVE_FRAGMENTS = ('/.ssh', '/.gnupg', '/.aws', '/.kube', '/.docker', '/.codex', '/.config/foxworx',
+_SENSITIVE_FRAGMENTS = ('/.ssh', '/.gnupg', '/.aws', '/.kube', '/.docker', '/.codex', '/.claude', '/.config/foxworx',
                         '/.local/share/foxworx', '/etc/shadow', '/etc/gshadow', '/etc/sudoers', '/proc/self/environ',
                         '/.bash_history', '/.zsh_history', '/.netrc', '/.git-credentials', 'settings.env')
 

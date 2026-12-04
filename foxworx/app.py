@@ -31,7 +31,7 @@ from .rabbit import RabbitRunner
 from .operation_graph import InvestigationGraph
 from .codex_agent import CodexAgent
 from .discord_team import DiscordTeam, clean
-from .providers import ProviderManager, PROVIDERS
+from .providers import ProviderManager, PROVIDERS, ANTHROPIC_MODELS_URL
 from .model_gateway import ModelGateway
 from .evidence import safe_open, list_files, export_evidence, MAX_UPLOAD
 from .platforms import host_snapshot
@@ -653,20 +653,31 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
         if provider=='codex':
             if endpoint_id:raise HTTPException(422,'Codex does not use a local inference endpoint.')
             return {'models':await codex.models(owner),'endpoint_id':''}
-        if provider not in PROVIDERS or PROVIDERS[provider]['cloud'] or endpoint_id not in providers.endpoints or providers.endpoints[endpoint_id]['provider'] != provider:
-            raise HTTPException(422,'Choose a permitted local inference endpoint.')
-        # Discovery is only permitted against server-approved endpoints. Never
-        # follow redirects or accept a request-supplied URL/IP/path.
         import httpx
-        base = providers.endpoints[endpoint_id]['url']
-        url = base.rstrip('/') + ('/api/tags' if provider == 'ollama' else '/models')
-        if provider != 'ollama' and not url.endswith('/v1/models'):
-            url = base.rstrip('/') + '/v1/models'
+        if provider=='anthropic':
+            # Anthropic's own Models API at a fixed URL, with the caller's saved key.
+            if endpoint_id:raise HTTPException(422,'Anthropic does not use a local inference endpoint.')
+            credential=providers.resolve_key(owner,'anthropic')
+            if not credential:
+                raise HTTPException(422,'Save your Anthropic API key first, then discover models.')
+            url=ANTHROPIC_MODELS_URL
+            headers={'x-api-key':credential,'anthropic-version':'2023-06-01'}
+        else:
+            if provider not in PROVIDERS or PROVIDERS[provider]['cloud'] or endpoint_id not in providers.endpoints or providers.endpoints[endpoint_id]['provider'] != provider:
+                raise HTTPException(422,'Choose a permitted local inference endpoint.')
+            # Discovery is only permitted against server-approved endpoints. Never
+            # follow redirects or accept a request-supplied URL/IP/path.
+            base = providers.endpoints[endpoint_id]['url']
+            url = base.rstrip('/') + ('/api/tags' if provider == 'ollama' else '/models')
+            if provider != 'ollama' and not url.endswith('/v1/models'):
+                url = base.rstrip('/') + '/v1/models'
+            credential=providers.resolve_key(owner,provider)
+            headers={'Authorization':'Bearer '+credential} if credential else {}
         try:
             async with httpx.AsyncClient(timeout=8,follow_redirects=False,trust_env=False) as client:
-                credential=providers.resolve_key(await actor(request),provider)
-                headers={'Authorization':'Bearer '+credential} if credential else {}
                 async with client.stream('GET',url,headers=headers) as reply:
+                    if provider=='anthropic' and reply.status_code in (401,403):
+                        raise HTTPException(502,'Anthropic rejected the saved API key. Re-enter it, then discover again.')
                     if reply.status_code != 200:
                         raise HTTPException(502, f'Model discovery returned HTTP {reply.status_code}; you can enter a model ID manually.')
                     body=bytearray()

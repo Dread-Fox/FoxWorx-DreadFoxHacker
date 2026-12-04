@@ -724,7 +724,7 @@ function showProviderControls(){
   const local=Boolean(p&&!p.cloud);
   $('ai-endpoint').hidden=!local;
   $('ai-endpoint').previousElementSibling.hidden=!local;
-  $('ai-discover').disabled=!p||(!native&&(p.cloud||!endpoints.length));
+  $('ai-discover').disabled=!p||(!native&&!p.discover&&(p.cloud||!endpoints.length));
   $('ai-key-section').hidden=!p||native||p.id==='ollama';
   $('ai-key-status').textContent=p?.has_key?'Credential configured':'No saved credential';
   $('ai-model-options').replaceChildren(...(p?.examples||[]).map(m=>option(m,m)));
@@ -759,7 +759,7 @@ async function refreshAISettings(preserveDraft=false){
 $('ai-settings-open').onclick=handle(async()=>{$('ai-key').value='';await refreshAISettings();$('ai-settings-error').textContent='';$('ai-settings-result').textContent='';openDialog('ai-settings-dialog');});
 $('ai-settings-dialog').addEventListener('close',()=>{$('ai-key').value='';});
 $('ai-provider').onchange=()=>{$('ai-model').value=$('ai-provider').value==='codex'?'default':'';$('ai-key').value='';showProviderControls();};
-const aiAction=fn=>async event=>{try{$('ai-settings-error').textContent='';await fn(event);}catch(exc){$('ai-settings-error').textContent=exc.message;}};
+const aiAction=fn=>async event=>{try{$('ai-settings-error').textContent='';await fn(event);}catch(exc){$('ai-settings-error').textContent=exc.message;if($('ai-settings-result').textContent.endsWith('…'))$('ai-settings-result').textContent='';}};
 $('ai-settings-form').onsubmit=aiAction(async e=>{e.preventDefault();$('ai-settings-error').textContent='';
   const p=currentProvider();if(!p)throw new Error('Choose an AI provider.');
   const data={provider:p.id,model:$('ai-model').value.trim(),endpoint_id:p.cloud?'':$('ai-endpoint').value};
@@ -779,9 +779,9 @@ $('ai-clear-key').onclick=aiAction(async()=>{
   $('ai-settings-result').textContent='Your saved credential was cleared.';
 });
 $('ai-discover').onclick=aiAction(async()=>{
-  const p=currentProvider();if(!p||(p.cloud&&p.id!=='codex'))return;
+  const p=currentProvider();if(!p||(p.cloud&&p.id!=='codex'&&!p.discover))return;
   $('ai-settings-result').textContent='Discovering available model IDs…';
-  const result=await api('/api/ai/models?provider='+encodeURIComponent(p.id)+'&endpoint_id='+encodeURIComponent($('ai-endpoint').value));
+  const result=await api('/api/ai/models?provider='+encodeURIComponent(p.id)+'&endpoint_id='+encodeURIComponent(p.cloud?'':$('ai-endpoint').value));
   $('ai-model-options').replaceChildren(...result.models.map(m=>option(m,m)));
   $('ai-settings-result').textContent=`${result.models.length} models discovered. Enter or select the exact model ID.`;
 });

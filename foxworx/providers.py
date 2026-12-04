@@ -17,7 +17,7 @@ from .models import AISelection, AIKeyChange
 PROVIDERS = {
     'openai': {'label':'OpenAI', 'prefix':'openai/', 'cloud':True, 'examples':['gpt-4o','gpt-4.1','gpt-5']},
     'codex': {'label':'Codex · ChatGPT', 'prefix':'codex/', 'cloud':True, 'examples':['default']},
-    'anthropic': {'label':'Anthropic Claude', 'prefix':'anthropic/', 'cloud':True, 'examples':['claude-sonnet-4-5','claude-opus-4-1']},
+    'anthropic': {'label':'Anthropic Claude', 'prefix':'anthropic/', 'cloud':True, 'examples':['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5','claude-fable-5-2'], 'discover':True},
     'gemini': {'label':'Google Gemini', 'prefix':'gemini/', 'cloud':True, 'examples':['gemini-2.5-pro','gemini-2.5-flash']},
     'xai': {'label':'xAI Grok', 'prefix':'xai/', 'cloud':True, 'examples':['grok-4']},
     'deepseek': {'label':'DeepSeek', 'prefix':'deepseek/', 'cloud':True, 'examples':['deepseek-chat','deepseek-reasoner']},
@@ -31,6 +31,8 @@ LOCAL_ENDPOINTS = {
     'ollama-local': {'provider':'ollama','url':'http://127.0.0.1:11434'},
     'lmstudio-local': {'provider':'lmstudio','url':'http://127.0.0.1:1234/v1'},
 }
+# Fixed URL for Anthropic model discovery; never taken from the browser.
+ANTHROPIC_MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1000'
 ENV_KEYS = {'openai':'api_key','anthropic':'anthropic_api_key','gemini':'gemini_api_key',
             'xai':'xai_api_key','deepseek':'deepseek_api_key','mistral':'mistral_api_key'}
 MODEL_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._:/+@-]{0,159}$')
@@ -162,7 +164,7 @@ class ProviderManager:
             rows.append({'id':key,'label':info['label'],'cloud':info['cloud'], 'requires_key':info['cloud'] and not native,
                          'auth_method':'chatgpt' if native else 'api_key',
                          'requires_endpoint':not info['cloud'],
-                         'has_key':credential,'examples':info['examples'],'endpoints':self.endpoints_for(key),
+                         'has_key':credential,'examples':info['examples'],'discover':bool(info.get('discover')),'endpoints':self.endpoints_for(key),
                          'tool_support':'model-dependent; unverified until tested'})
         ready = False
         if provider in PROVIDERS and selection['model']:

@@ -124,6 +124,7 @@ class RabbitSpec(StrictModel):
     max_steps: int = Field(default=8, ge=1, le=10000)
     max_minutes: int = Field(default=15, ge=1, le=1440)
     authorized: bool = False
+    continue_from: str = Field(default='', max_length=64)   # an earlier finished run on this contract to carry leads from
     @model_validator(mode='before')
     @classmethod
     def mode_defaults(cls, value):

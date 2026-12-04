@@ -86,7 +86,7 @@ async function selectEngagement(id){
   const eng=currentEng();$('scope-summary').textContent=eng.include.join(' · ');$('scope-summary').title=eng.include.join('\n');
   resetJobSelection();
   $('ai-job').replaceChildren(option('','No job selected'));$('share-output').checked=false;
-  stopRabbitPolling();S.rabbitRun=null;S.graph?.setEngagement(id);
+  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.graph?.setEngagement(id);
   $('rabbit-target-pick').dataset.touched='';populateRabbitTargets();$('rabbit-authorized').checked=false;
   await Promise.all([refreshJobs(),refreshTerminals(),refreshFiles(),refreshChat(),refreshRabbit()]);
   if(S.view==='team')await refreshTeam();
@@ -641,6 +641,8 @@ function renderRabbit(run){
   $('rabbit-run-summary').textContent=run.summary||'The model is evaluating the next authorized step…';
   $('rabbit-run-next').textContent=run.next_steps||'';
   $('rabbit-stop').hidden=!['queued','running','stopping'].includes(run.status);
+  $('rabbit-continue').hidden=['queued','running','stopping'].includes(run.status);
+  syncRabbitContinue();
   syncRabbitSubmit();
   const container=$('rabbit-steps-list');container.replaceChildren();
   const leads=Object.fromEntries((run.findings||[]).map(f=>[f.id,f]));
@@ -662,6 +664,19 @@ function renderRabbit(run){
     instructions.append(text('p',`${message.applied_revision==null?'Received · pending next decision':'Applied'}: ${message.message}`));
   }
 }
+function syncRabbitContinue(){
+  const prev=S.rabbitContinue&&S.rabbitRun?.id===S.rabbitContinue?S.rabbitRun:null;
+  $('rabbit-continue-note').hidden=!prev;
+  if(prev)$('rabbit-continue-note').textContent=`↻ The next run continues "${prev.objective.slice(0,80)}": it starts with its ${(prev.findings||[]).length} leads and its conclusion. Adjust the objective, authorize and run.`;
+  $('rabbit-continue').textContent=prev?'✕ Start fresh instead':'↻ Continue this hunt';
+}
+$('rabbit-continue').onclick=()=>{
+  if(S.rabbitContinue){S.rabbitContinue=null;}
+  else{S.rabbitContinue=S.rabbitRun.id;
+    if(!$('chat-input').value.trim())$('chat-input').value=(S.rabbitRun.next_steps?'Continue: '+S.rabbitRun.next_steps:S.rabbitRun.objective).slice(0,4000);
+    $('chat-input').focus();}
+  syncRabbitContinue();
+};
 function renderRabbitLeads(run){
   // The evidence board: how many leads, which hosts several branches agree on, and what nothing has chased yet.
   const box=$('rabbit-leads');box.replaceChildren();
@@ -717,10 +732,11 @@ $('chat-form').onsubmit=async e=>{e.preventDefault();if(S.chatBusy)return;const 
       if(execution_mode==='workflows'&&!profiles.length)throw new Error('Select at least one installed, administrator-enabled workflow.');
       const target=rabbitTarget();if(!target)throw new Error('Choose a target from the contract, or type an exact in-scope one.');
       const payload={engagement_id:eid,objective:value,target,profiles,execution_mode,
-        max_steps:Number($('rabbit-steps').value),max_minutes:Number($('rabbit-minutes').value),authorized:$('rabbit-authorized').checked};
+        max_steps:Number($('rabbit-steps').value),max_minutes:Number($('rabbit-minutes').value),authorized:$('rabbit-authorized').checked,
+        ...(S.rabbitContinue?{continue_from:S.rabbitContinue}:{})};
       if(!payload.authorized)throw new Error('Approve the one-time engagement authorization before starting.');
       const started=await api('/api/rabbit-runs','POST',payload);
-      $('rabbit-authorized').checked=false;
+      $('rabbit-authorized').checked=false;S.rabbitContinue=null;
       if(eid===S.eng){$('chat-input').value='';renderRabbit(started);await refreshRabbit();toast('Rabbit Hole authorized. It will stop at the chosen limit or when finished.');}
       else toast('Rabbit Hole started in the previous engagement.');
     }else{

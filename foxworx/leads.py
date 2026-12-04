@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from .graph_extractors import PORT, parse_observations
+from .graph_extractors import DNS, PORT, parse_observations
 from .scope import allowed
 
 MAX_PER_STEP = 25
@@ -24,7 +24,9 @@ HOST_PORT = re.compile(r'^([a-z0-9.-]+|\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$', re.
 NUCLEI = re.compile(r'^\[([\w.:/-]{1,120})\]\s+\[([\w-]{1,20})\]\s+\[(info|low|medium|high|critical|unknown)\]\s+(\S+)', re.I)
 FFUF = re.compile(r'^(\S{1,300})\s+\[Status:\s*(\d{3}),\s*Size:\s*(\d+)', re.I)
 HTTPX = re.compile(r'^(https?://\S+)\s+((?:\[[^\]]{0,120}\]\s*){1,8})$', re.I)
-PRIORITY = {'template-match': 0, 'open-port': 1, 'path': 2, 'url': 3, 'http-status': 4, 'host': 5}
+DIG_STATUS = re.compile(r'status:\s*(NXDOMAIN|SERVFAIL|REFUSED)\b')
+DIG_QUESTION = re.compile(r'^;([^\s;]+)\s+IN\s+([A-Z]+)\s*$')
+PRIORITY = {'template-match': 0, 'dns-status': 1, 'open-port': 1, 'path': 2, 'url': 3, 'http-status': 4, 'host': 5}
 
 
 def _host_of(value: str) -> str:
@@ -64,6 +66,7 @@ def extract(tool: str, output: str, args: list[str], include, exclude) -> tuple[
         out.append({'kind': kind, 'value': value[:300], 'label': label[:140], 'host': host or here})
 
     nmap_host = ''
+    dig_status = ''
     for raw in output[:262144].splitlines()[:6000]:
         line = ANSI.sub('', raw).strip()
         if not line:
@@ -78,6 +81,25 @@ def extract(tool: str, output: str, args: list[str], include, exclude) -> tuple[
         if m and 0 < int(m[1]) <= 65535 and (nmap_host or here):
             h = nmap_host or here
             add('open-port', f'{h}:{m[1]}/{m[2].lower()}', f'{m[1]}/{m[2].lower()} open on {h}', h)
+            continue
+        m = DIG_STATUS.search(line)
+        if m:
+            dig_status = m[1]
+            continue
+        m = DIG_QUESTION.match(line)
+        if m:
+            n = m[1].rstrip('.').lower()
+            if dig_status and _in_scope(n, include, exclude):
+                # A name that does not resolve can be a dangling record: worth a follow-up, not proof of anything.
+                add('dns-status', f'{n} {dig_status}', f'{n} {m[2]} → {dig_status}', n)
+            dig_status = ''
+            continue
+        m = DNS.match(line)
+        if m:
+            # A DNS answer belongs to the name it answers for (dig often looks up several names at once).
+            n = m[1].rstrip('.').lower()
+            if _in_scope(n, include, exclude):
+                add('dns-record', f'{n} {m[2].upper()} {m[3].rstrip(".")}', f'{n} {m[2].upper()} {m[3].rstrip(".")}', n)
             continue
         m = NUCLEI.match(line)
         if m and _in_scope(m[4], include, exclude):
@@ -122,7 +144,7 @@ def extract(tool: str, output: str, args: list[str], include, exclude) -> tuple[
                 ignored.add(h)
     # Status/DNS/TLS recognizers shared with the Treasure Map, attributed to the host the command named.
     for obs in parse_observations(name, output, max_items=MAX_PER_STEP):
-        if obs['kind'] == 'open-port':
+        if obs['kind'] in ('open-port', 'dns-record'):
             continue                                   # handled above, per host
         label = f"{obs['label']} on {here}" if here else obs['label']
         add(obs['kind'], f"{here} {obs['value']}".strip(), label, here)
@@ -182,7 +204,7 @@ def board(record: dict, running: list[dict]) -> dict:
             'note': 'Findings are parsed from untrusted tool output and are unverified. Only in-scope hosts become leads.'}
 
 
-def describe(step: dict, new: list[dict], again: list[str], ignored: int, error: str = '') -> str:
+def describe(step: dict, new: list[dict], again: list[str], ignored: int, error: str = '', output: str | None = None) -> str:
     """One line for the operator: what this step actually found, not just that it exited 0."""
     status, code = step.get('status'), step.get('returncode')
     if status != 'succeeded':
@@ -196,4 +218,6 @@ def describe(step: dict, new: list[dict], again: list[str], ignored: int, error:
         parts.append('confirmed ' + ', '.join(again[:6]) + (' …' if len(again) > 6 else ''))
     if ignored:
         parts.append(f'ignored {ignored} out-of-scope name{"s" if ignored != 1 else ""}')
+    if not parts and output is not None and not output.strip():
+        return 'ran cleanly; the tool printed nothing (no answer or nothing matched)'
     return '; '.join(parts) if parts else 'ran cleanly; no recognizable leads in the output (open the job to read it)'

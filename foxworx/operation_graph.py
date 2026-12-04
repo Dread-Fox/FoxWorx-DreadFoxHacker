@@ -97,6 +97,8 @@ class InvestigationGraph:
                     'finding_id':f['id'],'finding_kind':f.get('kind',''),'found_by':f.get('seen_by') or [],'led_to':f.get('led_to') or [],
                     'tool':f.get('tool',''),'confidence':'parsed-unverified',
                     'description':'Parsed from tool output; unverified. Only in-scope hosts become leads.'})
+                if f.get('from_run'):
+                    link('finding:'+f['from_run']+':'+f['id'],nid,'carried','Carried into the next hunt')
                 for n,number in enumerate(f.get('seen_by') or []):
                     if number in step_node:
                         link(step_node[number],nid,'found' if n==0 else 'confirmed','Found' if n==0 else 'Also found')

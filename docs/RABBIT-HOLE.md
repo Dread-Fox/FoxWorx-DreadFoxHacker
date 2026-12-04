@@ -62,6 +62,15 @@ run as chains, left to right: tool → leads it found → the tool each lead fed
 leads about the same host found by different steps. Selecting a lead shows who found it, what it fed and its connections. Leads are
 parsed from untrusted output and are never verified findings.
 
+**Older runs** recorded before leads existed are backfilled the first time they are listed: leads and step results are rebuilt
+from the saved job logs, a step is linked to the earlier lead that first surfaced a host its command names (marked
+`inferred_chain`), and branches are named after the domain each step worked on. `dig` answers are credited to the name they
+answer for, and NXDOMAIN/SERVFAIL/REFUSED answers for in-scope names become leads (possible dangling records).
+
+**↻ Continue this hunt** (on a finished run) starts a new authorized run with `continue_from`: it inherits the earlier run's leads
+(same ids, linked on the map with "carried" edges) and its objective, conclusion and next steps, so it follows open leads instead
+of repeating the old work. The new run still needs its own authorization and budget.
+
 ## Supplemental operator instructions
 
 While a run is active, the composer becomes **Send instruction**. Follow-ups steer the existing objective without changing targets, exclusions, privileges, elapsed time or remaining budget. Received instructions are shown as pending until applied before a model decision.

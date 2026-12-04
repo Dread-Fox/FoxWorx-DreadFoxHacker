@@ -5,6 +5,8 @@
 - **Parallel branches:** `background: true` starts a branch and keeps deciding (up to 3 at once, within the node job limit); `wait_for_results` collects them; finishing waits for every branch.
 - **Treasure Map:** chain layout (tool → leads → next tool), lead nodes, "fed into" links, dashed same-host links across branches, results on tool nodes, and an inspector showing what a lead fed and what it connects to.
 - Hunt panel: the step list and evidence box no longer collapse when the run panel is short.
+- **Old runs backfilled:** leads, results and inferred chains are rebuilt from saved logs the first time an older run is listed. `dig` answers are credited to their own names; NXDOMAIN/SERVFAIL answers become leads.
+- **↻ Continue this hunt:** a new run can carry an earlier run's leads, conclusion and next steps (`continue_from`).
 - Tests: `tests/test_hunt_chain.py`.
 
 ## Unreleased — Easier Hunt on bounty contracts

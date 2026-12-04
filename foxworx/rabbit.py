@@ -243,6 +243,14 @@ class RabbitRunner:
         registered=policy.get('registered_adapters',{})
         if any(profile not in policy['enabled_profiles'] or (profile in registered and registered[profile]['mode']!='autonomous') for profile in spec.profiles):
             raise HTTPException(403, 'One or more selected workflows were disabled by the node administrator.')
+        previous=None
+        if spec.continue_from:
+            previous=self.store.get('rabbit',spec.continue_from,owner)
+            if not previous or previous['engagement_id']!=eng['id']:
+                raise HTTPException(404,'The hunt to continue was not found on this contract.')
+            if previous.get('status') in RUNNING:
+                raise HTTPException(409,'That hunt is still running.')
+            previous=self.backfill(owner,previous)
         # Resolve provider before creating state; misconfiguration must never leave a ghost run.
         route=self.providers.resolve(owner)
         profile_set=list(spec.profiles)
@@ -269,6 +277,10 @@ class RabbitRunner:
             'provider':route['provider'],'model':route['model_id'],'error_count':0,'decisions_used':0,
             'instruction_revision':0,'messages':[],
             'bounty_rules':{k:(eng.get('quest') or {}).get(k) for k in ('handle','header','rps')} if eng.get('quest') else {},
+            # Leads carried from the hunt this one continues: same ids, no steps of their own in this run yet.
+            'findings':[{**f,'step':0,'seen_by':[],'led_to':[],'from_run':previous['id']} for f in (previous or {}).get('findings',[])],
+            'continued_from':{k:(previous or {}).get(k,'') for k in ('id','objective','summary','next_steps','status')} if previous else {},
+            'leads_version':1,
             'budget_end':time.time()+spec.max_minutes*60})
         self.store.event(owner,'rabbit-authorized',record['id'])
         self.tasks[record['id']]=asyncio.create_task(self._run(owner,record,route))
@@ -302,7 +314,64 @@ class RabbitRunner:
         return record
 
     def list(self,owner: str,engagement_id='') -> list[dict]:
-        return self.store.list('rabbit',owner,limit=30,engagement_id=engagement_id)
+        runs=self.store.list('rabbit',owner,limit=30,engagement_id=engagement_id)
+        return [self.backfill(owner,r) for r in runs]
+
+    def _job_text(self,owner: str,job: dict) -> tuple[str,str]:
+        """(head+tail for lead parsing, tail for the excerpt) of a job's saved output."""
+        try:
+            tail_offset=max(0,int(job.get('output_bytes') or 0)-4000)
+            tail=self.jobs.output(job['id'],owner,offset=tail_offset)['text'][-4000:]
+            body=tail if not tail_offset else self.jobs.output(job['id'],owner,offset=0)['text']+'\n'+tail
+        except (HTTPException,KeyError):
+            return '',''
+        return body,tail
+
+    def backfill(self,owner: str,record: dict) -> dict:
+        """Rebuild leads, step results and chains for a finished run recorded before leads existed.
+
+        Leads come from the saved job logs. Which lead fed which step is inferred: a later command that names a host
+        an earlier step found follows that lead. Branches are named after the domain the step worked on.
+        Inferred links are marked; the run's own record of commands and statuses is unchanged."""
+        steps=record.get('steps') or []
+        if record.get('status') in RUNNING or record.get('leads_version') or not any(st.get('job_id') for st in steps):
+            return record
+        eng=self.store.get('engagement',record['engagement_id'],owner) or {}
+        include,exclude=eng.get('include',[]),eng.get('exclude',[])
+        record['findings']=[]
+        for step in steps:
+            job=self.store.get('job',step['job_id'],owner) if step.get('job_id') else None
+            if job is None:continue
+            args=list((job.get('argv') or [''])[1:])
+            hosts=leads.arg_hosts(args,include,exclude)
+            if 'follows' not in step:
+                # Follow the lead that first surfaced each host this command names (its discovery), not every record about it.
+                first={}
+                for f in record['findings']:
+                    if f['host'] in hosts and f['host'] not in first:first[f['host']]=f['id']
+                if first:
+                    step['follows']=[first[h] for h in hosts if h in first][:4];step['inferred_chain']=True
+            board={f['id']:f for f in record['findings']}
+            for f in step.get('follows',[]):
+                if f in board and step['number'] not in board[f]['led_to']:board[f]['led_to'].append(step['number'])
+            if 'branch' not in step:
+                named=hosts or [h for a in args for h in leads.HOSTNAME.findall(a)]
+                step['branch']='.'.join(named[0].lower().split('.')[-2:]) if named else 'main'
+            if 'result' in step and 'findings' in step:
+                continue
+            step.setdefault('tool',job.get('tool',''))
+            body,tail=self._job_text(owner,job)
+            new,again,ignored=[],[],0
+            if job.get('status')=='succeeded':
+                found,ignored=leads.extract(step['tool'],redact(body),args,include,exclude)
+                new,again=leads.merge(record,step,found)
+            step['findings']=[f['id'] for f in new]
+            if again:step['confirmed']=again
+            step['result']=redact(leads.describe({**step,'status':job.get('status'),'returncode':job.get('returncode')},
+                                                 new,again,ignored,job.get('error') or (tail.strip().splitlines() or [''])[-1],body))[:400]
+        record['leads_version']=1
+        self.store.put('rabbit',owner,record)
+        return record
 
     def _save(self,owner,record):
         # Follow-up requests can arrive while inference or a managed job awaits.
@@ -367,6 +436,7 @@ class RabbitRunner:
             body=tail if not tail_offset else self.jobs.output(step['job_id'],owner,offset=0)['text']+'\n'+tail
         except HTTPException:
             tail=body=''
+        record['leads_version']=1
         new,again,ignored=[],[],0
         if step['status']=='succeeded':
             eng=self.store.get('engagement',record['engagement_id'],owner) or {}
@@ -375,7 +445,7 @@ class RabbitRunner:
         step['findings']=[f['id'] for f in new]
         if again:step['confirmed']=again
         last=(tail.strip().splitlines() or [''])[-1]
-        step['result']=redact(leads.describe(step,new,again,ignored,outcome.get('error') or last))[:400]
+        step['result']=redact(leads.describe(step,new,again,ignored,outcome.get('error') or last,body))[:400]
         self._save(owner,record)
         conversation.append({'step':step['number'],'branch':step.get('branch','main'),'profile':step['profile'],
                              'status':step['status'],'tool':entry['tool'],'error':outcome.get('error',''),
@@ -443,6 +513,10 @@ class RabbitRunner:
                             'branch':e['step'].get('branch','main'),'follows':e['step'].get('follows',[])} for e in pending.values()])}
                 state['supplemental_operator_instructions']=record.get('messages',[])
                 if bounty:state['bounty_program']=bounty
+                if record.get('continued_from'):
+                    state['previous_hunt']={**{k:v for k,v in record['continued_from'].items() if k!='id'},
+                        'note':'This run continues that hunt: its leads are on evidence_board (from_step 0). Do not repeat work it already did; '
+                               'follow its open leads and its next steps.'}
                 if self.discovery:
                     query=record['objective']+' '+ ' '.join(m['message'] for m in record.get('messages',[])[-2:])
                     if any('://' in a or a.startswith('*.') for a in eng.get('include',[])):query+=' web http'

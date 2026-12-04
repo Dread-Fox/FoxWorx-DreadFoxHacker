@@ -101,7 +101,61 @@ async def test_background_branches_run_at_the_same_time(setup_cli, store, tmp_pa
     a, b = run['steps']
     assert a['status'] == b['status'] == 'succeeded' and a['background'] and b['branch'] == 'b'
     ja, jb = store.get('job', a['job_id'], OWNER), store.get('job', b['job_id'], OWNER)
-    assert jb['started'] < ja['ended']                       # the second branch started before the first one ended
+    assert jb['started'] <= ja['ended']                      # (1 s resolution) branch B began before A finished
     assert board_of(gateway.requests[1])['running_branches'][0]['step'] == 1
     assert {f['label'] for f in run['findings']} == {'port 8080 open on a.acme.test', 'port 8443 open on b.acme.test'}
     assert run['status'] == 'solved' and not runner.branch_jobs
+
+
+def test_dig_status_and_empty_output():
+    found, _ = leads.extract('dig', ';; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1\n;old.acme.test.\t\tIN\tCNAME\n'
+                                    'a.acme.test.\t300\tIN\tCNAME\tthirdparty.example.net.\n', ['old.acme.test'], INC, EXC)
+    assert [f['label'] for f in found] == ['old.acme.test CNAME → NXDOMAIN', 'a.acme.test CNAME thirdparty.example.net']
+    assert found[1]['host'] == 'a.acme.test'                     # credited to the name it answers for
+    assert 'printed nothing' in leads.describe({'status': 'succeeded'}, [], [], 0, '', '')
+
+
+def test_runs_recorded_before_leads_are_backfilled_from_saved_logs(setup_cli, store, cfg):
+    runner, *_ = setup_cli
+    eng = acme(store)
+    logs = {'subs': 'a.acme.test\nb.acme.test\n', 'probe': 'https://a.acme.test/login [200] [Login]\n'}
+    jobs = {}
+    for name, text in logs.items():
+        job = store.put('job', OWNER, {'engagement_id': eng['id'], 'tool': 'fixture-' + name, 'status': 'succeeded', 'returncode': 0,
+                                       'argv': ['/x/fixture-' + name, *(['https://a.acme.test'] if name == 'probe' else ['acme.test'])],
+                                       'output_bytes': len(text)})
+        folder = cfg.state / 'jobs' / job['id']; folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'combined.log').write_text(text)
+        jobs[name] = job
+    old = store.put('rabbit', OWNER, {'engagement_id': eng['id'], 'objective': 'old run', 'target': '*', 'status': 'blocked',
+                                      'steps': [{'number': 1, 'profile': 'advanced', 'tool': 'fixture-subs', 'status': 'succeeded', 'job_id': jobs['subs']['id']},
+                                                {'number': 2, 'profile': 'advanced', 'tool': 'fixture-probe', 'status': 'succeeded', 'job_id': jobs['probe']['id']}]})
+    (run,) = runner.list(OWNER, eng['id'])
+    one, two = run['steps']
+    assert one['result'].startswith('found 2 new leads: F1 host a.acme.test') and one['branch'] == 'acme.test'
+    assert two['follows'] == ['F1'] and two['inferred_chain'] and 'F3 https://a.acme.test/login' in two['result']
+    assert store.get('rabbit', old['id'], OWNER)['leads_version'] == 1          # saved once
+    graph = InvestigationGraph(store, cfg.state).get(OWNER, eng['id'])
+    assert any(e['kind'] == 'led-to' and e['target'] == 'job:' + jobs['probe']['id'] for e in graph['edges'])
+
+
+@pytest.mark.asyncio
+async def test_continue_a_hunt_carries_its_leads_and_conclusion(setup_cli, store, tmp_path, cfg):
+    runner, _, gateway, _, spec = setup_cli
+    fixtures(runner, tmp_path, **{'fixture-subs': 'printf "a.acme.test\\nb.acme.test\\n"', 'fixture-ports': 'echo "b.acme.test:443"'})
+    eng = acme(store)
+    base = {**spec, 'engagement_id': eng['id'], 'target': WHOLE_SCOPE}
+    gateway.replies = [action('run_tool', name='fixture-subs', args=[], reason='Enumerate'),
+                       action('finish_run', status='blocked', summary='Found two hosts', next_steps='Probe b.acme.test')]
+    first = await settle(runner, runner.start(OWNER, RabbitSpec(**base))['id'])
+    gateway.replies = [action('run_tool', name='fixture-ports', args=['b.acme.test'], reason='Probe the carried lead', follows=['F2']),
+                       action('finish_run', status='solved', summary='443 open', next_steps='-')]
+    second = await settle(runner, runner.start(OWNER, RabbitSpec(**base, continue_from=first['id']))['id'])
+    state = json.loads(gateway.requests[2][0][1]['content'].split('\n', 1)[1])
+    assert state['previous_hunt']['next_steps'] == 'Probe b.acme.test' and 'F2' in state['evidence_board']['open_leads']
+    assert second['steps'][0]['follows'] == ['F2'] and 'F3 port 443 open on b.acme.test' in second['steps'][0]['result']
+    graph = InvestigationGraph(store, cfg.state).get(OWNER, eng['id'])
+    assert any(e['kind'] == 'carried' and e['source'] == f"finding:{first['id']}:F2" for e in graph['edges'])
+    other = store.put('engagement', OWNER, {'name': 'Other', 'include': INC, 'exclude': [], 'notes': ''})
+    with pytest.raises(Exception):
+        runner.start(OWNER, RabbitSpec(**{**base, 'engagement_id': other['id']}, continue_from=first['id']))

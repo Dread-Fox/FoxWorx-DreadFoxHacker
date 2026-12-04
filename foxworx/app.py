@@ -1054,6 +1054,11 @@ def create_app(cfg: Settings | None = None, *, _allow_root_for_tests: bool = Fal
         owner = await actor(request)
         return await asyncio.to_thread(debrief.get, owner, id)
 
+    @app.post('/api/engagements/{id}/debrief/report')
+    async def debrief_report(id: str, request: Request):
+        owner = await actor(request, True)
+        return await debrief.write_report(owner, id, providers, ai.gateway)
+
     @app.get('/api/engagements/{id}/graph')
     async def graph_read(id: str, request: Request):
         return graph.get(await actor(request),id)

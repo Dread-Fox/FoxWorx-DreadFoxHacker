@@ -261,3 +261,9 @@ html[data-theme=light]{color-scheme:light;--bg:#eaf0f5;--surface:#fff;--raised:#
 .debrief-row{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;margin:6px 0 0 14px}.debrief-row ul{margin:0;padding-left:16px}.debrief-label{color:var(--muted)}
 #debrief-filter{max-width:260px}
 @media(max-width:900px){.debrief-grid{grid-template-columns:1fr}.debrief-totals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.debrief-report-section{margin:10px 0}.debrief-report-section h4{margin:0 0 4px;font-size:13px;color:var(--accent)}.debrief-report-text{white-space:pre-wrap;font-size:12.5px;line-height:1.6}
+.debrief-joblink{min-height:20px;padding:0 6px;font-size:10px;font-family:ui-monospace,monospace;vertical-align:baseline}
+.debrief-item ul{margin:4px 0;padding-left:18px}.debrief-hunt{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:12px}.debrief-hunt h4{margin:0 0 3px;font-size:13px}
+.debrief-methods{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.debrief-chip{border:1px solid var(--line);border-radius:20px;padding:2px 9px;font-size:11px;background:var(--raised)}
+.debrief-stages{margin:6px 0;padding-left:22px;display:flex;flex-direction:column;gap:7px}.debrief-stage-head{font-weight:600}.debrief-stage-chain{color:#9fd8c4}.debrief-stage-found{color:var(--text)}

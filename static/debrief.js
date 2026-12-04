@@ -27,16 +27,7 @@ export function createDebrief({api,toast,onJob,onHunt,askFox}){
       const head=text('div','','debrief-item-head');head.append(text('span',stars(h.score),'debrief-stars'),text('strong',h.title));
       item.append(head,text('div',h.host,'debrief-host'),text('p',h.why,'hint'),evidence(h.evidence));hl.append(item);
     }
-    const hunts=$('debrief-hunts');hunts.replaceChildren();
-    if(!data.hunts.length)hunts.append(text('p','No hunts on this contract yet.','hint'));
-    for(const r of data.hunts){
-      const item=text('div','','debrief-item');
-      const when=r.created?new Date(r.created).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-      item.append(text('strong',r.objective.slice(0,140)),text('div',`${when} · ${r.status} · ${r.steps} steps · ${r.leads} leads`,'debrief-host'));
-      if(r.summary)item.append(text('p','Concluded: '+r.summary));
-      if(r.next_steps)item.append(text('p','Next: '+r.next_steps,'hint'));
-      const b=text('button','Open this hunt →','tiny');b.type='button';b.onclick=()=>onHunt(r.run_id);item.append(b);hunts.append(item);
-    }
+    tools();workflow();report();
     hosts();
     $('debrief-notice').textContent=data.notice;
   }
@@ -55,6 +46,91 @@ export function createDebrief({api,toast,onJob,onHunt,askFox}){
       box.append(d);
     }
   }
+  const SECTIONS=[['overview','Overview'],['findings','What was found'],['tools','Tools and what they found'],['workflow','How it worked'],['next_steps','What to do next']];
+  function linked(value){
+    // Turn job ids the Fox cites (8+ hex characters) into buttons that open that job.
+    const frag=document.createDocumentFragment(),ids=data.job_ids||[];
+    let last=0;
+    for(const m of value.matchAll(/\b[0-9a-f]{8,24}\b/g)){
+      const id=ids.find(x=>x.startsWith(m[0]));if(!id)continue;
+      frag.append(value.slice(last,m.index));
+      const b=text('button',m[0].slice(0,8),'tiny debrief-joblink');b.type='button';b.title='Open job '+id;b.onclick=()=>onJob(id);frag.append(b);
+      last=m.index+m[0].length;
+    }
+    frag.append(value.slice(last));return frag;
+  }
+  function report(){
+    const box=$('debrief-report'),r=data.report;box.replaceChildren();
+    $('debrief-copy').hidden=!r;$('debrief-write').textContent=r?'↻ Rewrite the debrief':'✍ Have the Fox write the full debrief';
+    if(!r){box.append(text('p','No written debrief yet. The Fox can write one from everything below: what it found, which tools it used and what each produced, the methods and workflow it followed, and what to do next. It uses your selected AI model once.','hint'));return;}
+    const newer=(data.totals.jobs-(r.basis?.jobs||0))+(data.totals.hunts-(r.basis?.hunts||0));
+    box.append(text('p',`Written ${new Date(r.written_at).toLocaleString()} by ${r.provider}/${r.model}${newer>0?` · ${newer} newer run${newer===1?'':'s'} since; rewrite to include them`:''}`,'hint'));
+    for(const [k,label] of SECTIONS){
+      if(!r.sections?.[k])continue;
+      const sec=text('section','','debrief-report-section');sec.append(text('h4',label));
+      const body=text('div','','debrief-report-text');body.append(linked(r.sections[k]));sec.append(body);box.append(sec);
+    }
+  }
+  function markdown(){
+    const r=data.report;if(!r)return '';
+    return [`# Debrief`,`_Written ${r.written_at} by ${r.provider}/${r.model}. Parsed tool output; verify before reporting._`,
+      ...SECTIONS.filter(([k])=>r.sections?.[k]).map(([k,l])=>`## ${l}\n\n${r.sections[k]}`)].join('\n\n');
+  }
+  function tools(){
+    const box=$('debrief-tools');box.replaceChildren();
+    if(!data.tools.length)box.append(text('p','No tools have run on this contract yet.','hint'));
+    for(const t of data.tools){
+      const item=text('div','','debrief-item');
+      const head=text('div','','debrief-item-head');head.append(text('strong',t.tool),text('span',t.method,'debrief-host'));item.append(head);
+      const runs=[`${t.runs} run${t.runs===1?'':'s'}`,t.failed?`${t.failed} failed`:'',t.blocked?`${t.blocked} blocked`:'',t.empty_runs?`${t.empty_runs} found nothing`:''].filter(Boolean).join(' · ');
+      const kinds=Object.entries(t.lead_kinds).map(([k,n])=>`${n} ${k.replace('-',' ')}${n===1?'':'s'}`).join(', ');
+      item.append(text('div',runs+(t.leads?` · found ${t.leads} lead${t.leads===1?'':'s'} on ${t.hosts} host${t.hosts===1?'':'s'}${kinds?' ('+kinds+')':''}`:''),'debrief-host'));
+      if(t.examples.length){const ul=document.createElement('ul');for(const e of t.examples)ul.append(text('li',e));item.append(ul);}
+      if(t.blocked_reasons.length)item.append(text('p','Blocked: '+t.blocked_reasons.join('; '),'hint'));
+      if(t.steps.length)item.append(text('div','Hunt steps: #'+t.steps.slice(0,20).join(', #')+(t.steps.length>20?' …':''),'debrief-host'));
+      box.append(item);
+    }
+  }
+  function workflow(){
+    const box=$('debrief-hunts');box.replaceChildren();
+    if(!data.workflow.length)box.append(text('p','No hunts or tool runs on this contract yet.','hint'));
+    for(const w of data.workflow){
+      const card=text('div','','debrief-hunt');
+      const when=w.created?new Date(w.created).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+      card.append(text('h4',(w.run_id?'🐇 ':'⌨ ')+w.objective.slice(0,160)));
+      card.append(text('div',[when,w.status,w.target,w.decisions!=null?`${w.decisions} decisions`:'',w.minutes!=null?`${w.minutes} min`:'',`${w.leads} leads`,w.chained_steps?`${w.chained_steps} steps built on earlier results${w.inferred_chain?' (links inferred from saved logs)':''}`:'',w.model].filter(Boolean).join(' · '),'debrief-host'));
+      if(w.summary)card.append(text('p','Concluded: '+w.summary));
+      if(w.methods.length){
+        const chips=text('div','','debrief-methods');
+        for(const m of w.methods)chips.append(text('span',`${m.method}: ${m.steps} step${m.steps===1?'':'s'}${m.leads?`, ${m.leads} leads`:''}${m.failed?`, ${m.failed} failed`:''}${m.blocked?`, ${m.blocked} blocked`:''}${m.tools.length?' · '+m.tools.join(', '):''}`,'debrief-chip'));
+        card.append(chips);
+      }
+      const ol=document.createElement('ol');ol.className='debrief-stages';
+      for(const s of w.stages){
+        const li=document.createElement('li');
+        li.append(text('div',`${s.range} · ${s.branch} — ${s.methods.join(', ')}`,'debrief-stage-head'));
+        if(s.goal)li.append(text('div','Aim: '+s.goal,'hint'));
+        if(s.built_on.length)li.append(text('div','↳ Led here by: '+s.built_on.join('; '),'debrief-stage-chain'));
+        const counts=[`${s.runs} run${s.runs===1?'':'s'}`,s.failed?`${s.failed} failed`:'',s.blocked?`${s.blocked} blocked`:'',`${s.leads} lead${s.leads===1?'':'s'}`].filter(Boolean).join(' · ');
+        li.append(text('div',`${counts} · ${s.tools.join(', ')||'no tool recorded'}`,'debrief-host'));
+        if(s.examples.length)li.append(text('div','→ Found: '+s.examples.join('; '),'debrief-stage-found'));
+        li.append(evidence((s.job_ids||[]).slice(0,6).map(id=>({job_id:id,tool:'job '+id.slice(0,8),manual:true}))));
+        ol.append(li);
+      }
+      card.append(ol);
+      if(w.blocked.length)card.append(text('p',`Guardrail blocks (${w.blocked.length}): `+w.blocked.slice(0,6).map(b=>`#${b.step} ${b.reason}`).join('; '),'hint'));
+      if(w.research.length)card.append(text('p','Research: '+w.research.join('; '),'hint'));
+      if(w.next_steps)card.append(text('p','Next: '+w.next_steps,'hint'));
+      if(w.run_id){const b=text('button','Open this hunt →','tiny');b.type='button';b.onclick=()=>onHunt(w.run_id);card.append(b);}
+      box.append(card);
+    }
+  }
+  async function writeReport(){
+    if(!eng)return;const b=$('debrief-write');b.disabled=true;const was=b.textContent;b.textContent='The Fox is writing… (up to a minute)';
+    try{await api(`/api/engagements/${encodeURIComponent(eng)}/debrief/report`,'POST',{});await refresh(eng);toast('Debrief written.');}
+    catch(e){toast(e.message);b.textContent=was;}
+    finally{b.disabled=false;}
+  }
   async function refresh(id){
     if(!id||busy)return;eng=id;busy=true;
     $('debrief-updated').textContent='Combining every tool run…';
@@ -62,9 +138,11 @@ export function createDebrief({api,toast,onJob,onHunt,askFox}){
     catch(e){$('debrief-updated').textContent='Debrief unavailable: '+e.message;toast(e.message);}
     finally{busy=false;}
   }
-  function setEngagement(id){eng=id;data=null;for(const k of ['debrief-totals','debrief-highlights','debrief-hunts','debrief-hosts'])$(k).replaceChildren();}
+  function setEngagement(id){eng=id;data=null;for(const k of ['debrief-totals','debrief-highlights','debrief-hunts','debrief-hosts','debrief-tools','debrief-report'])$(k).replaceChildren();}
   $('debrief-refresh').onclick=()=>refresh(eng);
   $('debrief-filter').addEventListener('input',()=>{if(data)hosts();});
   $('debrief-ask').onclick=()=>askFox();
+  $('debrief-write').onclick=()=>writeReport();
+  $('debrief-copy').onclick=async()=>{try{await navigator.clipboard.writeText(markdown());toast('Debrief copied as Markdown.');}catch{toast('Copy was blocked by the browser.');}};
   return {refresh,setEngagement};
 }

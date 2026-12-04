@@ -82,7 +82,11 @@ conclusion, and a ranked **Worth a look** list. Each item cites the hunt step, t
 flag CNAMEs to services outside the scope, names that do not resolve, template matches, interesting paths, console-style hosts,
 uncommon ports, auth walls and server errors; static assets and CDN bot challenges are ignored. Evidence from different tools is
 joined: a CNAME to an outside service plus an unresolvable name or failed requests to that host becomes one "Possible dangling
-record" item. The Fox's chat context includes a compact copy, so it can answer "what did we find overall?" with job ids. All of it
+record" item. The tab also lists every tool with its method, runs, failures, blocks and what it found, and explains each hunt's workflow as
+ordered stages (domain or branch, methods, aim, findings, and which earlier results led there). **✍ Have the Fox write the full
+debrief** (`POST /api/engagements/{id}/debrief/report`) asks the selected model, once, for a written report (overview, what was
+found, tools and what they found, how it worked, what to do next) from that record and the contract scope, citing steps and job
+ids; it is saved on the contract and can be copied as Markdown. The Fox's chat context includes a compact copy, so it can answer "what did we find overall?" with job ids. All of it
 is parsed, unverified tool output.
 
 ## Supplemental operator instructions

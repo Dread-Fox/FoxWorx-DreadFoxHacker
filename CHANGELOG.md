@@ -4,7 +4,10 @@
 - **Worth a look**, ranked by plain rules: CNAMEs to outside services, names that do not resolve, template matches, admin/login/debug/config/API-doc paths, console-style hosts, uncommon ports, auth walls and server errors. Static assets and CDN bot challenges are not flagged; repeats are grouped per host.
 - **Combined evidence:** a CNAME to an outside service plus a name that does not resolve, or plus failed requests to that host, becomes one "Possible dangling record" item citing both.
 - **The Fox knows it:** chat (Lore and Scheme) receives a compact debrief, so "what did we find overall?" is answered from all tools and hunts with job ids. **🦊 Ask the Fox to sum it up** sends that question.
-- API: `GET /api/engagements/{id}/debrief`. Tests: `tests/test_debrief.py`.
+- **Tools used and what each found:** every tool with its method (subdomain discovery, DNS, HTTP probing, scanning, content discovery, vulnerability checks, TLS), runs, failures, guardrail blocks, runs that found nothing, lead counts by kind, hosts and examples.
+- **How the Fox worked:** each hunt's goal, result, duration and decisions; a per-method summary; and its stages in order (the domain or branch it worked on, the methods used there, its aim, what it found, and which earlier results led it there), plus guardrail blocks and tool research. Your own runs are summarized the same way.
+- **📝 The Fox's debrief:** on request the Fox writes a full report (overview, what was found, tools and what they found, how it worked, what to do next) from the combined record and the contract scope, citing steps and job ids (shown as buttons). Saved on the contract, marked when newer runs exist, and copyable as Markdown.
+- API: `GET /api/engagements/{id}/debrief`, `POST /api/engagements/{id}/debrief/report`. Tests: `tests/test_debrief.py`.
 
 ## Unreleased — Hunt evidence chains and parallel branches
 

@@ -1,4 +1,5 @@
 """Contract debrief: every hunt's leads and the operator's own jobs, combined per host, ranked, with evidence."""
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -92,3 +93,49 @@ def test_combined_evidence_and_noise_filters(store, cfg):
     assert top['title'] == 'Possible dangling record: mail.acme.test → vendor.example.net' and top['score'] == 5
     assert 'TLS alert' in top['why'] and {e['job_id'] for e in top['evidence']} == {ok['id'], bad['id']}
     assert next(h for h in d['hosts'] if h['host'] == 'mail.acme.test')['failed'] == ['#2 curl: failed (exit 35): TLS alert']
+
+
+def test_tools_and_workflow_explain_the_work(store, cfg, contract):
+    eng, hunt_job, manual = contract
+    d = debrief(store, cfg).get(OWNER, eng['id'])
+    dig = next(t for t in d['tools'] if t['tool'] == 'dig')
+    assert dig['method'] == 'DNS analysis' and dig['steps'] == [1] and dig['leads'] == 3 and dig['lead_kinds'] == {'dns-record': 2, 'dns-status': 1}
+    httpx = next(t for t in d['tools'] if t['tool'] == 'httpx')
+    assert httpx['method'] == 'HTTP probing and fingerprinting' and httpx['runs'] == 1 and httpx['leads'] >= 2
+    hunt, mine = d['workflow']
+    assert hunt['objective'] == 'Look for dangling DNS' and hunt['methods'][0]['method'] == 'DNS analysis'
+    (stage,) = hunt['stages']
+    assert stage['range'] == '#1' and stage['methods'] == ['DNS analysis'] and stage['leads'] == 3 and stage['job_ids'] == [hunt_job['id']]
+    assert stage['examples'][0].startswith('F2 old.acme.test CNAME → NXDOMAIN')                   # most telling lead first
+    assert mine['status'] == 'manual' and mine['stages'][0]['job_ids'] == [manual['id']]
+    assert hunt_job['id'] in d['job_ids'] and d['report'] is None
+
+
+class FakeGateway:
+    def __init__(self, reply):
+        self.reply, self.seen = reply, []
+
+    async def complete(self, route, messages, tools, max_tokens=0):
+        self.seen.append(messages)
+        return {'content': self.reply}
+
+
+async def test_the_fox_writes_and_saves_the_full_debrief(store, cfg, contract):
+    eng, hunt_job, _ = contract
+    providers = SimpleNamespace(resolve=lambda owner: {'provider': 'ollama', 'model_id': 'fixture'})
+    reply = json.dumps({'overview': 'Looked for dangling DNS.', 'findings': f'old.acme.test does not resolve (job {hunt_job["id"][:8]}).',
+                        'tools': 'dig: 1 run, 3 leads.', 'workflow': 'DNS first, then HTTP.', 'next_steps': 'Check the vendor.'})
+    gw = FakeGateway('Here it is:\n' + reply)
+    b = debrief(store, cfg)
+    saved = await b.write_report(OWNER, eng['id'], providers, gw)
+    assert saved['sections']['workflow'] == 'DNS first, then HTTP.' and saved['basis'] == {'hunts': 1, 'jobs': 2}
+    sent = gw.seen[0][1]['content']
+    assert 'stages_in_order' in sent and 'methods_summary' in sent and '"tool": "dig"' in sent and 'worth_a_look' in sent
+    assert 'workflow' in gw.seen[0][0]['content'] and 'ONLY' in gw.seen[0][0]['content']
+    assert b.get(OWNER, eng['id'])['report']['sections']['overview'] == 'Looked for dangling DNS.'
+    gw2 = FakeGateway('Plain prose, no JSON.')
+    assert (await b.write_report(OWNER, eng['id'], providers, gw2))['sections']['overview'] == 'Plain prose, no JSON.'
+    empty = store.put('engagement', OWNER, {'name': 'Empty', 'include': INC, 'exclude': [], 'notes': ''})
+    with pytest.raises(HTTPException) as e:
+        await b.write_report(OWNER, empty['id'], providers, gw)
+    assert e.value.status_code == 409

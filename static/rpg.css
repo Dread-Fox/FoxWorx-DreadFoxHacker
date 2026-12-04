@@ -199,3 +199,6 @@ html[data-theme=light] .quest-rules.restricted{background:#fbe5cc}
 .fox-action details summary{cursor:pointer}
 .fox-action .quest-pre{max-height:160px;overflow:auto}
 .fox-action.done{opacity:.75;border-left-color:var(--muted)}
+/* Hunt panel: the active contract's borders and bounty rules at a glance */
+.rabbit-contract{border-left:3px solid var(--accent);padding-left:8px}
+#rabbit-target-pick{width:100%}

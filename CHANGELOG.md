@@ -1,3 +1,10 @@
+## Unreleased — Easier Hunt on bounty contracts
+
+- **Hunt panel filled from the contract:** "Any installed tool" is the default when the administrator policy allows it (workflow checklist hidden), the budget starts at the policy ceiling, and the target is picked from the contract's borders, defaulting to the new **🗺 Whole contract scope**. A custom exact target is still available.
+- **Whole-scope grants** (`target: "*"`, installed CLI only): the agent chooses among in-scope assets; every command argument is still checked against the include/exclude rules.
+- **Bounty programs:** at run start the Hunt reads the program's full policy text, per-asset instructions and non-bounty assets from the h1 toolkit, and gets the in-scope asset list each step. The research header and rate limit are enforced for common web tools (`rabbit_guard.bounty_rule_problems`), with the exact flag to add in the block message. Scheme-only programs still refuse Rabbit Hole.
+- Tests: `tests/test_hunt_bounty.py`.
+
 ## Unreleased — The Fox can prepare quests and reports from chat
 
 - **Quest functions for the Fox:** `find_quests` (read only, Lore and Scheme) searches the Quest Board; `propose_accept_quest` (Scheme) returns a confirmation card with the program's borders, exclusions and rules; `propose_quest_report` (Scheme, quest contracts only) opens the Report Forge with title, asset, severity, notes and up to four of the quest's battles filled in, then runs the existing grounded draft. Nothing is accepted, saved or submitted by the agent: accepting is the operator's click on the card, saving is **Save draft**, submitting stays `h1 report submit`.

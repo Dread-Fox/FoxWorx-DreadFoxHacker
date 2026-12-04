@@ -149,7 +149,9 @@ class RabbitSpec(StrictModel):
     @field_validator('target')
     @classmethod
     def valid_target(cls, target):
-        from .scope import normalize_target
+        from .scope import WHOLE_SCOPE, normalize_target
+        if target.strip() == WHOLE_SCOPE:   # the contract's whole input scope; every command is still scope-checked
+            return WHOLE_SCOPE
         return normalize_target(target)
 
 

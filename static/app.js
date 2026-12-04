@@ -87,6 +87,7 @@ async function selectEngagement(id){
   resetJobSelection();
   $('ai-job').replaceChildren(option('','No job selected'));$('share-output').checked=false;
   stopRabbitPolling();S.rabbitRun=null;S.graph?.setEngagement(id);
+  $('rabbit-target-pick').dataset.touched='';populateRabbitTargets();$('rabbit-authorized').checked=false;
   await Promise.all([refreshJobs(),refreshTerminals(),refreshFiles(),refreshChat(),refreshRabbit()]);
   if(S.view==='team')await refreshTeam();
   const saved=sessionStorage.getItem('foxworx-term:'+S.session.actor+':'+S.eng);
@@ -441,6 +442,7 @@ async function refreshAdapterPolicy(){
     const cliOption=$('rabbit-execution-mode').querySelector('[value="installed_cli"]');
     cliOption.disabled=!data.allow_installed_cli;
     if(!data.allow_installed_cli)$('rabbit-execution-mode').value='workflows';
+    else if(!S.rabbitModeTouched)$('rabbit-execution-mode').value='installed_cli';
     const list=$('rabbit-adapter-list');list.replaceChildren();
     $('rabbit-policy-status').textContent=data.status==='active'
       ?`Root-owned policy active · ${data.profiles.filter(x=>x.enabled).length} enabled · ${data.profiles.filter(x=>x.available).length} installed and available · ${data.max_steps} decisions / ${data.max_minutes} minutes maximum`
@@ -479,7 +481,7 @@ async function refreshAdapterPolicy(){
       $('rabbit-steps').value=String(Math.min(Number($('rabbit-steps').value)||8,data.max_steps));
       $('rabbit-minutes').value=String(Math.min(Number($('rabbit-minutes').value)||15,data.max_minutes));
     }
-    updateRabbitExecutionMode(false);
+    updateRabbitExecutionMode(!S.rabbitDefaultsSet);S.rabbitDefaultsSet=data.status==='active';
     $('rabbit-authorized').checked=false;
     syncRabbitSubmit();
   }catch(error){
@@ -498,10 +500,33 @@ function updateRabbitExecutionMode(reset=true){
   $('rabbit-execution-note').textContent=cli
     ?'The agent may construct commands for installed noninteractive tools under this run grant. Commands have the Linux service account’s file and network access; target scope is not a sandbox.'
     :'Selected workflows use administrator-reviewed command templates.';
+  $('rabbit-workflows').hidden=cli;
+  populateRabbitTargets();
   $('rabbit-authorized').checked=false;
   syncRabbitSubmit();
 }
-$('rabbit-execution-mode').onchange=()=>updateRabbitExecutionMode();
+$('rabbit-execution-mode').onchange=()=>{S.rabbitModeTouched=true;updateRabbitExecutionMode();};
+// Targets come from the active contract: its whole scope (installed-tool runs) or one exact asset. Wildcard rules are
+// covered by the whole-scope option; 'Type a target' is for one exact in-scope host or URL.
+function populateRabbitTargets(){
+  const eng=currentEng(), pick=$('rabbit-target-pick');if(!eng||!pick)return;
+  const cli=$('rabbit-execution-mode').value==='installed_cli', keep=pick.value, inc=eng.include||[];
+  const exact=inc.filter(x=>!x.startsWith('*.'));
+  const opts=[];
+  if(cli&&inc.length)opts.push(option('*',`🗺 Whole contract scope · ${inc.length} asset${inc.length===1?'':'s'}`));
+  for(const a of exact.slice(0,300))opts.push(option(a,a));
+  opts.push(option('custom','✎ Type an exact target…'));
+  pick.replaceChildren(...opts);
+  // Keep only a choice the operator made; otherwise default to the whole scope (installed tools) or the first asset.
+  pick.value=pick.dataset.touched==='1'&&[...pick.options].some(o=>o.value===keep)?keep:(cli&&inc.length?'*':(exact[0]||'custom'));
+  syncRabbitTarget();
+  const q=eng.quest, info=$('rabbit-contract-info');
+  info.textContent=q?`📜 Quest ${q.handle} · ${inc.length} in scope · ${(eng.exclude||[]).length} excluded`+(q.header?` · header ${q.header[0]}`:'')+(q.rps?` · ≤${q.rps} req/s`:'')+' · the program\'s full policy and asset notes are read at start; header and rate limit are enforced on common web tools.'
+    :`Contract: ${eng.name} · ${inc.length} in scope · ${(eng.exclude||[]).length} excluded.`;
+}
+function syncRabbitTarget(){const v=$('rabbit-target-pick').value;$('rabbit-target').hidden=v!=='custom';if(v!=='custom')$('rabbit-target').value=v==='*'?'':v;}
+function rabbitTarget(){const v=$('rabbit-target-pick').value;return v==='custom'?$('rabbit-target').value.trim():v;}
+$('rabbit-target-pick').onchange=()=>{$('rabbit-target-pick').dataset.touched='1';syncRabbitTarget();$('rabbit-authorized').checked=false;};
 function filterRabbitAdapters(){
   const term=$('rabbit-adapter-search').value.trim().toLowerCase();
   for(const row of $('rabbit-adapter-list').children)row.hidden=Boolean(term)&&!row.dataset.search.includes(term);
@@ -612,7 +637,7 @@ function renderRabbit(run){
   document.querySelector('.copilot').classList.toggle('rabbit-active',['queued','running','stopping'].includes(run.status));
   $('rabbit-run-title').textContent='↪ '+(run.objective||'Rabbit Hole').slice(0,100);
   $('rabbit-run-status').textContent=prettyStatus(run.status);
-  $('rabbit-run-budget').textContent=`Target: ${run.target} · ${run.execution_mode==='installed_cli'?'Installed CLI tools':'Selected workflows'} · ${run.decisions_used??run.steps.length}/${run.max_steps} decisions · up to ${run.max_minutes} minutes · ${run.provider}/${run.model}`;
+  $('rabbit-run-budget').textContent=`Target: ${run.target==='*'?'whole contract scope':run.target} · ${run.execution_mode==='installed_cli'?'Any installed tool':'Selected workflows'} · ${run.decisions_used??run.steps.length}/${run.max_steps} decisions · up to ${run.max_minutes} minutes · ${run.provider}/${run.model}`;
   $('rabbit-run-summary').textContent=run.summary||'The model is evaluating the next authorized step…';
   $('rabbit-run-next').textContent=run.next_steps||'';
   $('rabbit-stop').hidden=!['queued','running','stopping'].includes(run.status);
@@ -669,7 +694,8 @@ $('chat-form').onsubmit=async e=>{e.preventDefault();if(S.chatBusy)return;const 
       const profiles=execution_mode==='installed_cli'?[]:[...document.querySelectorAll('input[name="rabbit-profile"]:checked')].map(x=>x.value);
       if(S.rabbitPolicy?.status!=='active')throw new Error('A trusted administrator policy is required before Rabbit Hole can run.');
       if(execution_mode==='workflows'&&!profiles.length)throw new Error('Select at least one installed, administrator-enabled workflow.');
-      const payload={engagement_id:eid,objective:value,target:$('rabbit-target').value.trim(),profiles,execution_mode,
+      const target=rabbitTarget();if(!target)throw new Error('Choose a target from the contract, or type an exact in-scope one.');
+      const payload={engagement_id:eid,objective:value,target,profiles,execution_mode,
         max_steps:Number($('rabbit-steps').value),max_minutes:Number($('rabbit-minutes').value),authorized:$('rabbit-authorized').checked};
       if(!payload.authorized)throw new Error('Approve the one-time engagement authorization before starting.');
       const started=await api('/api/rabbit-runs','POST',payload);

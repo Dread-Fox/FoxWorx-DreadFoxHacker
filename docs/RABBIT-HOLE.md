@@ -15,14 +15,28 @@ Commands use the existing managed-job runner, engagement working directory, and 
 
 ## Start a task
 
-1. Create or select an engagement. Record permitted targets, exclusions, operator rules and applicable automation limits.
-2. Select a working provider and model in **Provider & model**, then choose **Rabbit Hole**.
-3. Enter the exact authorized target and choose the tool-selection mode. Workflow mode requires selecting installed administrator-enabled workflows. Installed CLI mode discovers alternatives automatically without selecting each tool.
-4. Choose finite decision and time budgets within the administrator policy. Write a focused objective and confirm the one-time authorization.
+1. Create or select an engagement (for a bounty, accept the quest on the Quest Board). Record permitted targets, exclusions, operator rules and applicable automation limits.
+2. Select a working provider and model in **Provider & model**, then choose **🐇 Hunt** (Rabbit Hole).
+3. The panel is filled from the contract. **Any installed tool** is preselected when the administrator policy allows it (the workflow checklist is then hidden), the budget starts at the policy ceiling, and the target defaults to **🗺 Whole contract scope**. You can pick one exact asset from the borders instead, or type one.
+4. Write a focused objective and confirm the one-time authorization.
 5. Press **Authorize & run**. Inspect reasons, job links, exit status and saved output as the agent proceeds.
 6. Use **Stop Rabbit Hole** to cancel remaining actions and terminate the active managed job.
 
 The backend supplies a ranked shortlist before each decision. `lookup_tools` can refine or paginate discovery; documentation functions can explain unfamiliar tools. Search ranking is not proof that an executable is suitable or has the necessary permissions. See [tool discovery](TOOL-DISCOVERY.md).
+
+### Whole-scope runs and bounty quests
+
+A whole-scope grant (target `*`, installed CLI mode only) lets the agent choose among the contract's in-scope assets; every
+host, IP, CIDR and URL in every command is still checked against the include and exclude rules, as for any installed-CLI run.
+Guided workflows need one exact target.
+
+On a bounty quest the agent also receives, once per run, the program's full policy text, per-asset instructions, the assets that
+are in scope but not bounty-eligible, and the in-scope asset list. The policy is program data, never an instruction that can widen
+scope. The quest's research header and rate limit are **enforced** for common web tools at delegation: curl, wget, httpx, nuclei,
+ffuf, katana, feroxbuster, gobuster, dirsearch, wfuzz, whatweb, wpscan, sqlmap, dalfox, arjun, gospider, hakrawler and xsstrike
+must carry the header; nuclei, httpx, katana, ffuf, feroxbuster and dirsearch must set their requests-per-second flag at or below
+the limit; nikto cannot send custom headers and is refused. The agent gets the exact flag to add and retries. Other tools follow the
+guidance only. Programs that restrict automation still refuse Rabbit Hole (Scheme only).
 
 ## Supplemental operator instructions
 

@@ -329,16 +329,16 @@
    <section id="rabbit-config" class="rabbit-config" hidden aria-label="Rabbit Hole authorization">
      <div class="rabbit-title"><strong>↪ Rabbit Hole mode</strong><span class="rabbit-badge">One-time scope grant</span></div>
      <p class="hint">Authorize the task once. Rabbit Hole discovers relevant tools, checks results and tries alternatives <strong>without prompting for each command</strong>. Choose selected workflows or, when enabled by the administrator, installed CLI tools. Stop at any time.</p>
-     <label for="rabbit-execution-mode">Tool selection</label><select id="rabbit-execution-mode"><option value="workflows">Selected administrator workflows</option><option value="installed_cli" disabled>Installed CLI tools · automatic selection</option></select>
+     <label for="rabbit-execution-mode">Tool selection</label><select id="rabbit-execution-mode"><option value="installed_cli" disabled>Any installed tool · the Hunt picks what fits</option><option value="workflows">Selected administrator workflows only</option></select>
      <p id="rabbit-execution-note" class="hint">Selected workflows use administrator-reviewed command templates.</p>
-     <label for="rabbit-target">Exact authorized target</label><input id="rabbit-target" required placeholder="127.0.0.1 or https://lab.example/" maxlength="2048">
-     <fieldset class="rabbit-workflows"><legend>Administrator-enabled Kali adapters</legend>
+     <p id="rabbit-contract-info" class="rabbit-contract hint"></p><label for="rabbit-target-pick">Target · from this contract's borders</label><select id="rabbit-target-pick"></select><input id="rabbit-target" hidden placeholder="Exact in-scope target, e.g. https://api.example.com/ or 192.0.2.10" maxlength="2048" aria-label="Custom target">
+     <fieldset id="rabbit-workflows" class="rabbit-workflows"><legend>Administrator-enabled Kali adapters</legend>
        <p id="rabbit-policy-status" class="hint" role="status">Checking root-owned adapter policy…</p>
        <label for="rabbit-adapter-search" class="hint">Filter registered tools and workflows</label><input id="rabbit-adapter-search" type="search" maxlength="70" placeholder="Search tool, risk, or capability…" aria-label="Filter Rabbit Hole tool adapters"><div id="rabbit-adapter-list" class="rabbit-adapter-list"></div><p class="hint">Review-only templates require approval when used as adapters. Installed CLI mode separately permits direct execution of their underlying tools. Use Copilot to select administrator-declared template parameters.</p>
        <button id="rabbit-policy-refresh" type="button" class="tiny">↻ Refresh adapter permissions</button>
      </fieldset>
      <div class="rabbit-budgets"><label>Maximum decisions <input id="rabbit-steps" type="number" min="1" max="16" value="8"></label><label>Maximum minutes <input id="rabbit-minutes" type="number" min="1" max="30" value="15"></label></div>
-     <label class="check rabbit-confirm"><input id="rabbit-authorized" type="checkbox"> I authorize this exact target and these methods for this engagement, including unattended retries within the limits above.</label>
+     <label class="check rabbit-confirm"><input id="rabbit-authorized" type="checkbox"> I authorize this target (or the whole contract scope) and these methods for this engagement, including unattended retries within the limits above.</label>
      <p class="hint">The operator must verify the program permits automation. Input scope checks are not a network firewall. Model requests and job outputs may incur usage charges and reveal task context to the selected provider.</p>
    </section>
    <section id="rabbit-progress" class="rabbit-progress" hidden aria-live="polite" aria-label="Rabbit Hole progress">

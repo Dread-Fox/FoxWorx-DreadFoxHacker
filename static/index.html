@@ -228,6 +228,7 @@
    <section id="view-debrief" class="workspace-view debrief-view" role="tabpanel" aria-labelledby="tab-debrief" hidden>
      <div class="view-heading"><div><span class="eyebrow">CONTRACT DEBRIEF · EVERY TOOL, EVERY HUNT</span><h2>🧾 Debrief</h2><p class="hint">Everything the Fox and your tools did on this contract, combined: the Fox&#39;s written debrief, what stands out, every tool and what it found, how each hunt worked step by step, and every host. Click a step or job to open its output. Parsed tool output is not a verified finding.</p></div><div class="btns"><button id="debrief-ask" class="primary">🦊 Ask the Fox to sum it up</button><button id="debrief-refresh" class="tiny">↻ Refresh</button></div></div>
      <p id="debrief-updated" class="hint"></p>
+     <section class="card campaign-card" aria-label="Campaign"><div class="rpg-card-head"><h3>🧭 Campaign · where this contract stands</h3></div><div id="debrief-campaign" class="campaign"></div></section>
      <div id="debrief-totals" class="debrief-totals"></div>
      <section class="card debrief-report-card"><div class="rpg-card-head"><h3>📝 The Fox's debrief</h3><div class="btns"><button id="debrief-write" class="primary">✍ Have the Fox write the full debrief</button><button id="debrief-copy" class="tiny" hidden>Copy as Markdown</button></div></div><div id="debrief-report" class="debrief-report"></div></section>
      <div class="debrief-grid">
@@ -340,6 +341,7 @@
    <div id="ai-setup-note" class="notice">Choose a provider and model using <strong>Provider &amp; model</strong>. For cloud models, save your own API key. Local inference uses an administrator-approved endpoint.</div><div id="ai-selection-label" class="ai-selection-label">No model selected</div>
    <div id="chat-messages" class="chat-messages" aria-live="polite"><div class="chat-empty"><strong>Start with the objective.</strong><p>“Explain the flags in this command.”</p><p>“Prepare an HTTP-header check for an authorized URL.”</p><p>“Help interpret my selected job’s output.”</p></div></div>
    <div id="chat-context" class="chat-context"><label for="ai-job" class="hint">Optional job context</label><select id="ai-job"><option value="">No job selected</option></select><label class="check"><input id="share-output" type="checkbox"> Share this job’s command and last 12 KB of output</label><p class="hint">Off by default. Redaction is best-effort; inspect sensitive output first.</p></div>
+   <section id="fox-campaign" class="fox-campaign" hidden aria-label="Campaign on this contract"><div class="rabbit-title"><strong>🧭 Campaign</strong><span class="btns"><button id="fox-campaign-fold" type="button" class="tiny" aria-expanded="true">▾ Hide moves</button><button id="fox-campaign-open" type="button" class="tiny">Full campaign &amp; debrief →</button></span></div><div id="fox-campaign-body" class="campaign"></div></section>
    <section id="rabbit-config" class="rabbit-config" hidden aria-label="Rabbit Hole authorization">
      <div class="rabbit-title"><strong>↪ Rabbit Hole mode</strong><span class="rabbit-badge">One-time scope grant</span></div>
      <p class="hint">Authorize the task once. Rabbit Hole discovers relevant tools, checks results and tries alternatives <strong>without prompting for each command</strong>. Choose selected workflows or, when enabled by the administrator, installed CLI tools. Stop at any time.</p>
@@ -357,11 +359,11 @@
    </section>
    <section id="rabbit-progress" class="rabbit-progress" hidden aria-live="polite" aria-label="Rabbit Hole progress">
      <label class="rabbit-history" for="rabbit-history">📚 Hunts on this contract<select id="rabbit-history" aria-describedby="rabbit-history-hint"></select></label><p id="rabbit-history-hint" class="hint">Pick any earlier hunt to see its steps, what each tool found and its leads; the Treasure Map shows them all together.</p>
-     <div class="rabbit-title"><strong id="rabbit-run-title">Rabbit Hole</strong><span id="rabbit-run-status" class="rabbit-badge">Ready</span></div>
+     <div class="rabbit-title"><strong id="rabbit-run-title">Rabbit Hole</strong><span id="rabbit-run-status" class="rabbit-badge">Ready</span><button id="rabbit-continue" type="button" class="primary tiny-pad" hidden>↻ Continue this hunt</button></div><p id="rabbit-continue-note" class="hint" hidden></p>
      <p id="rabbit-run-budget" class="hint"></p><div id="rabbit-steps-list" class="rabbit-steps-list"></div><div id="rabbit-leads" class="rabbit-leads" aria-label="Leads the Hunt found" hidden></div>
      <div id="rabbit-instructions" class="hint" aria-label="Supplemental operator instructions"></div>
      <p id="rabbit-run-summary" class="rabbit-conclusion"></p><p id="rabbit-run-next" class="hint"></p>
-     <button id="rabbit-stop" type="button" class="danger-quiet" hidden>■ Stop Rabbit Hole</button><button id="rabbit-continue" type="button" hidden>↻ Continue this hunt</button><p id="rabbit-continue-note" class="hint" hidden></p>
+     <button id="rabbit-stop" type="button" class="danger-quiet" hidden>■ Stop Rabbit Hole</button>
    </section>
    <form id="chat-form" class="chat-composer"><label for="chat-input" class="sr-only">Message to AI copilot</label><textarea id="chat-input" rows="3" placeholder="Describe your objective or ask about a tool…" maxlength="12000"></textarea><div class="composer-footer"><span class="hint">Ctrl+Enter to send</span><button id="send-chat" type="submit" class="primary">Send</button></div><p class="hint privacy-copy">Sending shares your message, engagement scope/notes, matching local tool metadata and same-model chat history with the selected provider. Changing provider does not automatically forward previous chats. No terminal stream is shared automatically.</p></form>
   </aside>

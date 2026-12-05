@@ -4,7 +4,38 @@ const $=id=>document.getElementById(id);
 const text=(tag,value='',cls='')=>{const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el;};
 const stars=n=>'★'.repeat(Math.max(1,Math.min(5,n-1)));
 
-export function createDebrief({api,toast,onJob,onHunt,askFox}){
+const PHASE_ICON={done:'✓',partial:'◐',todo:'○'};
+// The campaign: the stages of a bounty engagement, where this contract is, and the next moves with one button each.
+export function renderCampaign(box,c,{onStart,compact=false}={}){
+  box.replaceChildren();if(!c)return;
+  const steps=text('ol','','campaign-steps');
+  for(const p of c.phases){
+    const li=text('li','',`campaign-step ${p.status.split(' ').map(s=>'is-'+s).join(' ')}`);
+    li.title=`${p.aim} ${p.detail}`;
+    li.append(text('span',p.status.includes('current')?'➤':PHASE_ICON[p.status.split(' ')[0]]||'○','campaign-step-icon'),text('span',p.label,'campaign-step-label'));
+    if(!compact)li.append(text('small',p.detail,'campaign-step-detail'));
+    steps.append(li);
+  }
+  box.append(steps,text('p',c.headline,'campaign-headline'));
+  if(c.running_run){box.append(text('p','Next moves appear here when the running hunt finishes.','hint'));return;}
+  if(!c.options.length){box.append(text('p','No suggestions right now. Run tools or a hunt on this contract and the campaign updates.','hint'));return;}
+  if(compact)box.append(text('strong','What the Fox can do next:','campaign-next-label'));
+  const list=text('div','',compact?'campaign-options compact':'campaign-options');
+  for(const o of c.options){
+    const card=text('div','',`campaign-option kind-${o.kind}`);
+    card.append(text('div',o.title,'campaign-option-title'));
+    if(!compact)card.append(text('p',o.why,'hint'));
+    const tags=[o.kind==='hunt'?`🐇 hunt · ${o.noise}`:'💬 plan with the Fox',o.kind==='hunt'?(o.target==='*'?'whole scope':o.target):'',o.continue_from?'carries the last hunt\'s leads':''].filter(Boolean);
+    card.append(text('div',tags.join(' · '),'debrief-host'));
+    const b=text('button',o.kind==='hunt'?'▶ Set up this hunt':'💬 Plan it with the Fox',o.kind==='hunt'?'primary':'');b.type='button';
+    b.title=o.kind==='hunt'?'Fills in the Hunt form. You still check the budget, tick authorization and press run.':'Asks the Fox in chat. Nothing runs.';
+    b.onclick=()=>onStart?.(o);card.append(b);list.append(card);
+  }
+  box.append(list);
+  if(!compact)box.append(text('p',c.note,'hint'));
+}
+
+export function createDebrief({api,toast,onJob,onHunt,askFox,onOption}){
   let eng='',data=null,busy=false;
   function evidence(list){
     const row=text('div','','debrief-evidence');
@@ -27,6 +58,7 @@ export function createDebrief({api,toast,onJob,onHunt,askFox}){
       const head=text('div','','debrief-item-head');head.append(text('span',stars(h.score),'debrief-stars'),text('strong',h.title));
       item.append(head,text('div',h.host,'debrief-host'),text('p',h.why,'hint'),evidence(h.evidence));hl.append(item);
     }
+    renderCampaign($('debrief-campaign'),data.campaign,{onStart:onOption});
     tools();workflow();report();
     hosts();
     $('debrief-notice').textContent=data.notice;
@@ -138,7 +170,7 @@ export function createDebrief({api,toast,onJob,onHunt,askFox}){
     catch(e){$('debrief-updated').textContent='Debrief unavailable: '+e.message;toast(e.message);}
     finally{busy=false;}
   }
-  function setEngagement(id){eng=id;data=null;for(const k of ['debrief-totals','debrief-highlights','debrief-hunts','debrief-hosts','debrief-tools','debrief-report'])$(k).replaceChildren();}
+  function setEngagement(id){eng=id;data=null;for(const k of ['debrief-campaign','debrief-totals','debrief-highlights','debrief-hunts','debrief-hosts','debrief-tools','debrief-report'])$(k).replaceChildren();}
   $('debrief-refresh').onclick=()=>refresh(eng);
   $('debrief-filter').addEventListener('input',()=>{if(data)hosts();});
   $('debrief-ask').onclick=()=>askFox();

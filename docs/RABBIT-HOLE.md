@@ -74,6 +74,15 @@ status, lead count and decisions; choosing one shows its steps, results and lead
 (same ids, linked on the map with "carried" edges) and its objective, conclusion and next steps, so it follows open leads instead
 of repeating the old work. The new run still needs its own authorization and budget.
 
+### Campaign and next moves
+
+The Debrief tab and the Fox tab show the contract's **🧭 Campaign** (`campaign()` in `foxworx/debrief.py`,
+`GET /api/engagements/{id}/campaign`): the stages recon → mapping → surface analysis → vulnerability testing → verification →
+reporting, worked out from which methods have run and how many known hosts were probed, and the current stage (strong leads
+pull it to verification). It offers up to six next moves built from the evidence. A hunt move only fills in the Hunt form
+(objective, target, continuing from the latest hunt); the operator still checks the budget, ticks authorization and runs it.
+Plan moves ask the Fox in chat. While a hunt is running no moves are offered; restricted-automation programs get plan moves only.
+
 ### Contract debrief
 
 The **🧾 Debrief** tab (`foxworx/debrief.py`, `GET /api/engagements/{id}/debrief`) combines what every tool found on the contract:

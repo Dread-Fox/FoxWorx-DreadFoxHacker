@@ -1,3 +1,12 @@
+## Unreleased — Campaign: where the contract stands and what to do next
+
+- **🧭 Campaign** at the top of the Debrief tab: the six stages of a bounty engagement (recon, mapping, surface analysis, vulnerability testing, verification, reporting), each marked done, partly done or not started with a plain detail ("probed 27 of 582 hosts"), and the stage this contract is in now.
+- **Next moves from the evidence:** verify the strongest leads quietly, map unprobed hosts (grouped by domain), discover content on live hosts, run safe low-rate template checks, plan logged-in testing by hand, follow the last hunt's own advice, write up what you verify. Each says why.
+- **One button per move:** "▶ Set up this hunt" fills in the Hunt form (objective, target, installed tools, carrying the last hunt's leads) and stops at the authorization box; nothing runs until you tick it and press Authorize & run. "💬 Plan it with the Fox" asks in chat. Programs that restrict automation get plan options only.
+- **Campaign banner on the Fox tab** (Hunt and chat modes) with the stage and the moves; it folds away after you pick one. **↻ Continue this hunt** now sits in the run's title row.
+- The Fox's chat context includes the campaign, so "where are we and how do we continue?" gets the stage and the options.
+- API: `GET /api/engagements/{id}/campaign` (also in the debrief). Tests in `tests/test_debrief.py`.
+
 ## Unreleased — Contract Debrief
 
 - **🧾 Debrief tab:** everything every tool found on the selected contract, combined: leads from every hunt plus leads parsed from the operator's own jobs, grouped by host (ports, HTTP, DNS, endpoints, failed requests, tools, hunts), totals, and each hunt's conclusion and next steps. Every item links to the job and step that produced it.

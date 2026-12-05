@@ -1,6 +1,6 @@
 import terminalBundle from './vendor/xterm-bundle.js';
 import {createInvestigationGraph} from './graph.js';
-import {createDebrief} from './debrief.js';
+import {createDebrief,renderCampaign} from './debrief.js';
 import {bindTerminalScroll} from './terminal-scroll.js';
 const {Terminal, FitAddon} = terminalBundle;
 const $ = id => document.getElementById(id);
@@ -87,7 +87,7 @@ async function selectEngagement(id){
   const eng=currentEng();$('scope-summary').textContent=eng.include.join(' · ');$('scope-summary').title=eng.include.join('\n');
   resetJobSelection();
   $('ai-job').replaceChildren(option('','No job selected'));$('share-output').checked=false;
-  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.rabbitPick=null;S.graph?.setEngagement(id);S.debrief?.setEngagement(id);
+  stopRabbitPolling();S.rabbitRun=null;S.rabbitContinue=null;S.rabbitPick=null;S.campaignKey='';S.graph?.setEngagement(id);S.debrief?.setEngagement(id);
   $('rabbit-target-pick').dataset.touched='';populateRabbitTargets();$('rabbit-authorized').checked=false;
   await Promise.all([refreshJobs(),refreshTerminals(),refreshFiles(),refreshChat(),refreshRabbit()]);
   if(S.view==='team')await refreshTeam();
@@ -698,6 +698,8 @@ async function refreshRabbit(){
   const active=r=>['running','queued','stopping'].includes(r.status);
   const selected=runs.find(r=>r.id===S.rabbitPick)||runs.find(active)||runs[0];
   renderRabbitHistory(runs,selected);
+  const key=eid+':'+runs.map(r=>r.id+r.status).join(',');
+  if(key!==S.campaignKey){S.campaignKey=key;refreshCampaign().catch(()=>{});}
   renderRabbit(selected||null);
   stopRabbitPolling();
   if(selected&&['running','queued','stopping'].includes(selected.status)){
@@ -709,6 +711,39 @@ async function refreshRabbit(){
     },2500);
   }
 }
+async function refreshCampaign(){
+  // The campaign line on the Fox tab: which stage this contract is in and what to do next. Fetched when hunts change, not every poll.
+  const eid=S.eng,box=$('fox-campaign');if(!eid){box.hidden=true;return;}
+  try{const c=await api('/api/engagements/'+encodeURIComponent(eid)+'/campaign');if(eid!==S.eng)return;
+    renderCampaign($('fox-campaign-body'),c,{onStart:startCampaignOption,compact:true});box.hidden=false;}
+  catch{box.hidden=true;}
+}
+async function startCampaignOption(o){
+  // Sets up the move; it never runs it. A hunt still needs the operator's budget check, authorization tick and Run.
+  switchTab('fox');
+  if(o.kind==='plan'){
+    if($('ai-mode').value==='rabbit'){$('ai-mode').value='copilot';updateRabbitMode();}
+    $('chat-input').value=o.prompt;$('chat-form').requestSubmit();return;
+  }
+  $('ai-mode').value='rabbit';updateRabbitMode();foldCampaign(true);   // make room for the authorization form
+  const mode=$('rabbit-execution-mode'),cli=[...mode.options].find(x=>x.value==='installed_cli'&&!x.disabled);
+  if(cli&&mode.value!=='installed_cli'){mode.value='installed_cli';mode.dispatchEvent(new Event('change'));}
+  if(o.continue_from)S.rabbitPick=o.continue_from;
+  await refreshRabbit();
+  S.rabbitContinue=o.continue_from&&S.rabbitRun?.id===o.continue_from?o.continue_from:null;
+  syncRabbitContinue();
+  $('chat-input').value=o.objective;
+  const pick=$('rabbit-target-pick'),has=v=>[...pick.options].some(x=>x.value===v);
+  if(has(o.target))pick.value=o.target;
+  else if(o.target!=='*'){pick.value='custom';$('rabbit-target').value=o.target;}
+  pick.dataset.touched='1';syncRabbitTarget();if(pick.value==='custom')$('rabbit-target').value=o.target;
+  $('rabbit-authorized').checked=false;syncRabbitSubmit();
+  $('rabbit-authorized').scrollIntoView({block:'nearest'});
+  toast(`"${o.title}" is set up. Check the target and budget, tick the authorization box, then press Authorize & run.`);
+}
+$('fox-campaign-open').onclick=()=>switchTab('debrief');
+function foldCampaign(folded){const box=$('fox-campaign'),b=$('fox-campaign-fold');box.classList.toggle('folded',folded);b.setAttribute('aria-expanded',String(!folded));b.textContent=folded?'▸ Show next moves':'▾ Hide moves';}
+$('fox-campaign-fold').onclick=()=>foldCampaign(!$('fox-campaign').classList.contains('folded'));
 function renderRabbitHistory(runs,selected){
   // Every hunt on this contract, newest first: date, status, leads and decisions.
   const pick=$('rabbit-history');pick.replaceChildren();
@@ -832,7 +867,7 @@ setInterval(async()=>{if(!S.session||document.hidden||S.polling)return;S.polling
 window.addEventListener('online',()=>toast('Network restored. Reconnect a terminal if needed.'));
 window.addEventListener('offline',()=>toast('Browser is offline. Node processes may still be running; input is not queued for replay.'));
 S.graph=createInvestigationGraph({api,onJob:async id=>{switchTab('jobs');await refreshJobs();await selectJob(id);},toast});
-S.debrief=createDebrief({api,toast,
+S.debrief=createDebrief({api,toast,onOption:o=>startCampaignOption(o),
   onJob:async id=>{switchTab('jobs');await refreshJobs();await selectJob(id);},
   onHunt:async id=>{S.rabbitPick=id;switchTab('fox');$('ai-mode').value='rabbit';updateRabbitMode();await refreshRabbit();},
   askFox:()=>{switchTab('fox');if($('ai-mode').value==='rabbit'){$('ai-mode').value='copilot';updateRabbitMode();}

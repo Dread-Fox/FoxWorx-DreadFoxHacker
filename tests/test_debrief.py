@@ -139,3 +139,36 @@ async def test_the_fox_writes_and_saves_the_full_debrief(store, cfg, contract):
     with pytest.raises(HTTPException) as e:
         await b.write_report(OWNER, empty['id'], providers, gw)
     assert e.value.status_code == 409
+
+
+def test_campaign_places_the_contract_and_offers_next_moves(store, cfg, contract):
+    eng = contract[0]
+    c = debrief(store, cfg).get(OWNER, eng['id'])['campaign']
+    stages = {p['key']: p for p in c['phases']}
+    assert [p['key'] for p in c['phases']] == ['recon', 'mapping', 'surface', 'testing', 'verify', 'report']
+    assert stages['recon']['status'] == 'done' and 'current' in stages[c['current']]['status']
+    assert c['current'] == 'mapping' and c['headline'].startswith('Stage 2 of 6, Mapping')
+    ids = [o['id'] for o in c['options']]
+    assert ids[0] == 'verify' and 'map-acme.test' in ids and 'next-steps' in ids
+    verify = c['options'][0]
+    assert 'old.acme.test' in verify['objective'] and 'Do not claim' in verify['objective']
+    run_id = store.list('rabbit', OWNER, 5, engagement_id=eng['id'])[0]['id']
+    assert verify['kind'] == 'hunt' and verify['continue_from'] == run_id     # carries the last hunt's leads
+    assert all(o['kind'] == 'plan' or o['target'] for o in c['options']) and len(c['options']) <= 6
+
+
+def test_campaign_respects_restricted_programs_and_running_hunts(store, cfg, contract):
+    eng = contract[0]
+    store.put('engagement', OWNER, {**eng, 'quest': {'handle': 'acme', 'automation': 'restricted'}})
+    c = debrief(store, cfg).get(OWNER, eng['id'])['campaign']
+    assert c['restricted'] and c['options'] and all(o['kind'] == 'plan' and not o['continue_from'] for o in c['options'])
+    assert 'by hand' in c['options'][0]['prompt']
+    store.put('rabbit', OWNER, {'engagement_id': eng['id'], 'objective': 'Still going', 'target': '*', 'status': 'running', 'steps': []})
+    c = debrief(store, cfg).get(OWNER, eng['id'])['campaign']
+    assert c['running_run'] and c['options'] == [] and 'hunting now' in c['headline']
+
+
+def test_empty_contract_starts_with_recon(store, cfg):
+    eng = store.put('engagement', OWNER, {'name': 'New', 'include': INC, 'exclude': [], 'notes': ''})
+    c = debrief(store, cfg).get(OWNER, eng['id'])['campaign']
+    assert c['current'] == 'recon' and [o['id'] for o in c['options']] == ['start-recon']

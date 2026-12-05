@@ -123,6 +123,160 @@ def _flags(lead: dict, include, exclude) -> list[tuple[int, str, str]]:
     return out
 
 
+# The stages of a bounty engagement, in order. Each maps to the methods whose tool runs count as doing it.
+PHASES = [
+    ('recon', 'Recon', 'Find the assets: subdomains and DNS.', {'Subdomain discovery', 'DNS analysis'}),
+    ('mapping', 'Mapping', 'See which hosts are alive and what they run.', {'HTTP probing and fingerprinting', 'Port and service scanning'}),
+    ('surface', 'Surface analysis', 'Crawl and discover content on the live hosts.', {'Crawling and content discovery', 'TLS analysis'}),
+    ('testing', 'Vulnerability testing', 'Run careful checks against the interesting surface.', {'Vulnerability checks'}),
+    ('verify', 'Verification', 'Confirm the strongest leads by hand.', set()),
+    ('report', 'Reporting', 'Write up only what you verified.', set()),
+]
+MAX_OPTIONS = 6
+
+
+def _apex(host: str) -> str:
+    parts = host.split('.')
+    return '.'.join(parts[-3:]) if len(parts) > 2 and len(parts[-1]) == 2 and len(parts[-2]) <= 3 else '.'.join(parts[-2:])
+
+
+def campaign(eng: dict, runs: list, tool_table: list, hosts: list, highlights: list, drafts: int) -> dict:
+    """Where this contract stands and the concrete moves that would advance it. Advice only: every hunt still needs the
+    operator's own authorization, and nothing here is a verified finding."""
+    restricted = (eng.get('quest') or {}).get('automation') == 'restricted'
+    by_method: dict[str, dict] = {}
+    for t in tool_table:
+        m = by_method.setdefault(t['method'], {'runs': 0, 'ok': 0, 'tools': []})
+        m['runs'] += t['runs']
+        m['ok'] += t['succeeded']
+        m['tools'].append(t['tool'])
+    real = [h for h in hosts if h['host'] != '(no host)']
+    probed = [h for h in real if h['http'] or h['endpoints'] or h['ports'] or h['failed']]
+    unprobed = [h['host'] for h in real if h not in probed]
+    live = [h for h in real if h['http'] or h['endpoints']]
+    candidates = [h for h in highlights if h['score'] >= 4]
+    running = next((r for r in runs if r.get('status') in ('running', 'queued')), None)
+    finished = [r for r in runs if r.get('status') not in ('running', 'queued')]
+    latest = max(finished, key=lambda r: r.get('created', ''), default=None)
+
+    phases = []
+    for key, label, aim, methods in PHASES:
+        ran = sum(by_method.get(m, {}).get('runs', 0) for m in methods)
+        ok = sum(by_method.get(m, {}).get('ok', 0) for m in methods)
+        tools = sorted({t for m in methods for t in by_method.get(m, {}).get('tools', [])})
+        if key == 'recon':
+            status = 'done' if ok and real else 'partial' if ran or real else 'todo'
+            detail = f'{len(real)} in-scope host{"s" if len(real) != 1 else ""} found' + (f' with {", ".join(tools[:5])}' if tools else '')
+        elif key == 'mapping':
+            share = len(probed) / len(real) if real else 0
+            status = 'done' if ok and share >= 0.8 else 'partial' if ran or probed else 'todo'
+            detail = f'probed {len(probed)} of {len(real)} hosts; {len(live)} answer over HTTP' if real else 'nothing to probe yet'
+        elif key == 'surface':
+            paths = sum(len(h['endpoints']) for h in live)
+            status = 'done' if ok and paths >= 5 else 'partial' if ran else 'todo'
+            detail = (f'{ran} run{"s" if ran != 1 else ""} with {", ".join(tools[:4])}; {paths} endpoints known' if ran
+                      else f'not started; {len(live)} live host{"s" if len(live) != 1 else ""} to crawl')
+        elif key == 'testing':
+            status = 'done' if ok else 'partial' if ran else 'todo'
+            detail = f'{ran} run{"s" if ran != 1 else ""} with {", ".join(tools[:4])}' if ran else 'no vulnerability checks run yet'
+        elif key == 'verify':
+            status = 'todo'
+            detail = (f'{len(candidates)} strong lead{"s" if len(candidates) != 1 else ""} waiting to be confirmed by hand'
+                      if candidates else 'no strong leads to confirm yet')
+        else:
+            status = 'partial' if drafts else 'todo'
+            detail = f'{drafts} finding draft{"s" if drafts != 1 else ""} written' if drafts else 'no findings written up'
+        phases.append({'key': key, 'label': label, 'aim': aim, 'status': status, 'detail': detail, 'tools': tools})
+    # The campaign is at the first stage that is not finished; strong leads pull it to Verification sooner.
+    current = next((p['key'] for p in phases if p['status'] != 'done'), 'report')
+    order = [p['key'] for p in phases]
+    if candidates and order.index(current) > order.index('verify'):
+        current = 'verify'
+    for p in phases:
+        if p['key'] == current:
+            p['status'] = 'current' if p['status'] == 'todo' else p['status'] + ' current'
+    phase = next(p for p in phases if p['key'] == current)
+
+    base = latest['id'] if latest else ''
+    options: list[dict] = []
+
+    def offer(oid, title, why, objective, target='*', noise='quiet', kind='hunt', prompt=''):
+        if len(options) >= MAX_OPTIONS:
+            return
+        if kind == 'hunt' and restricted:
+            kind, prompt = 'plan', ('This program restricts automation. Help me do this by hand, one reviewed command at a '
+                                    'time, and explain each step: ' + objective)
+        options.append({'id': oid, 'kind': kind, 'title': title, 'why': why, 'objective': objective[:3900], 'target': target,
+                        'noise': noise, 'continue_from': base if kind == 'hunt' else '', 'prompt': prompt or objective[:3900]})
+
+    if not runs and not real:
+        offer('start-recon', 'Start recon on the whole scope',
+              'Nothing has run on this contract yet. Recon finds the assets every later stage works from.',
+              'Map the contract scope: enumerate subdomains of the in-scope domains, resolve them, and record which names '
+              'exist. Stay passive and low-rate; follow what you find.')
+    if candidates:
+        titles = [c['title'] for c in candidates[:5]]
+        targets = sorted({c['host'] for c in candidates[:5]})
+        offer('verify', f'Verify the {min(len(candidates), 5)} strongest lead{"s" if len(candidates) != 1 else ""}',
+              'These are the best leads so far, but parsed tool output is not proof. Quiet, read-only checks decide whether '
+              'any is worth reporting.',
+              'Verify these leads with quiet, read-only checks (DNS lookups of the full CNAME chain, HTTP status and TLS of the '
+              'target, the third-party service\'s own "not found" or unclaimed page) and record exactly what you observe. '
+              'Do not claim, register or take over anything, and do not call any lead a vulnerability: '
+              + '; '.join(titles),
+              target=targets[0] if len(targets) == 1 else '*')
+    if unprobed:
+        groups: dict[str, list] = {}
+        for h in unprobed:
+            groups.setdefault(_apex(h), []).append(h)
+        apex, names = max(groups.items(), key=lambda kv: len(kv[1]))
+        offer('map-' + apex, f'Map the {len(names)} unprobed {apex} host{"s" if len(names) != 1 else ""}',
+              f'Recon named these hosts but nothing has checked whether they are alive. {len(unprobed)} hosts in total are '
+              'unprobed.',
+              f'Probe which {apex} hosts serve HTTP(S), at a low rate (httpx with a small thread count), record status, title and '
+              'technology, then follow whatever answers. Hosts: ' + ', '.join(names[:40]) + (' …' if len(names) > 40 else ''))
+    crawl = by_method.get('Crawling and content discovery', {}).get('runs', 0)
+    if live and crawl < len(live):
+        pick = sorted(live, key=lambda h: (-h['score'], -h['leads']))[:5]
+        offer('surface', f'Discover content on {len(pick)} live web host{"s" if len(pick) != 1 else ""}',
+              f'{len(live)} hosts answer over HTTP but content discovery has run {crawl} time{"s" if crawl != 1 else ""}. '
+              'Crawling finds the endpoints worth testing.',
+              'Crawl these live hosts and run gentle content discovery (katana for links, a small wordlist with ffuf at a low '
+              'rate), then look for admin, API, debug and upload surfaces: ' + ', '.join(h['host'] for h in pick),
+              target=pick[0]['host'] if len(pick) == 1 else '*', noise='moderate')
+    if live and not by_method.get('Vulnerability checks', {}).get('ok'):
+        offer('safe-checks', 'Run safe, low-rate template checks',
+              'No vulnerability checks have run yet. Low-severity, non-intrusive templates show misconfigurations without '
+              'attacking anything.',
+              'Run nuclei on the live hosts with only safe, non-intrusive templates (exposures, misconfiguration, takeovers, '
+              'technologies), rate-limited to a few requests per second. Treat every match as unverified: ' +
+              ', '.join(h['host'] for h in live[:15]), noise='moderate')
+    walls = [h for h in highlights if h['title'].startswith(('Auth wall', 'Console or admin-style host', 'Interesting endpoint'))]
+    if walls:
+        hosts_named = sorted({h['host'] for h in walls})[:6]
+        offer('manual-auth', 'Plan logged-in testing by hand', 'Consoles and login walls need a real account; automation stops at '
+              'the door. The Fox can plan what to test once you are signed in.', '',
+              kind='plan', prompt='Plan logged-in, manual testing for these hosts on this contract: ' + ', '.join(hosts_named) +
+              '. Tell me what account I need, what to test first (access control, IDOR, auth flows), and how to stay within '
+              'the program rules.')
+    if latest and latest.get('next_steps'):
+        offer('next-steps', 'Follow the last hunt\'s own plan', f'The last hunt ("{latest.get("objective", "")[:70]}") ended '
+              f'with this advice: {latest["next_steps"][:200]}', 'Continue from the last hunt: ' + latest['next_steps'])
+    if candidates:
+        offer('write-up', 'Write up what you verify', 'Only once you have confirmed a lead by hand. The Fox drafts; you review '
+              'and submit yourself.', '', kind='plan',
+              prompt='Help me draft a bug bounty report for the lead I verified on this contract. Ask me what I confirmed, '
+                     'then write title, summary, steps to reproduce, impact and evidence. Do not submit anything.')
+    if running:
+        headline = f'The Fox is hunting now: "{running.get("objective", "")[:90]}". Wait for it to finish or steer it in the Hunt panel.'
+    else:
+        headline = f'Stage {order.index(current) + 1} of {len(order)}, {phase["label"]}: {phase["detail"]}.'
+    return {'phases': phases, 'current': current, 'headline': headline, 'restricted': restricted,
+            'running_run': running['id'] if running else '', 'latest_run': base, 'options': [] if running else options,
+            'note': 'Suggestions from parsed, unverified evidence. Every hunt still needs your authorization, and reports are '
+                    'never submitted for you.'}
+
+
 class Debrief:
     def __init__(self, store, rabbit, jobs_dir):
         self.store, self.rabbit, self.jobs_dir = store, rabbit, jobs_dir
@@ -252,6 +406,8 @@ class Debrief:
                 'highlights': highlights[:60], 'hosts': host_list[:200], 'hunts': conclusions,
                 'tools': tool_table, 'workflow': workflow, 'job_ids': [j['id'] for j in jobs],
                 'report': self.store.get('debrief_report', 'report-' + engagement_id, owner),
+                'campaign': campaign(eng, runs, tool_table, host_list, highlights,
+                                     len(self.store.list('discord_draft', owner, 100, engagement_id=engagement_id))),
                 'notice': 'Combined from parsed tool output across every hunt and manual job on this contract. '
                           'Nothing here is verified; confirm by hand before reporting.'}
 
@@ -482,5 +638,7 @@ class Debrief:
                                  for h in d['highlights'][:25]],
                 'hosts': [{'host': h['host'], 'leads': h['leads'], 'ports': h['ports'][:6], 'http': h['http'][:4], 'dns': h['dns'][:6],
                            'endpoints': h['endpoints'][:6], 'tools': h['tools'][:8]} for h in d['hosts'][:40]],
+                'campaign': {'where': d['campaign']['headline'], 'stages': [{k: p[k] for k in ('label', 'status', 'detail')} for p in d['campaign']['phases']],
+                             'suggested_next_moves': [{k: o[k] for k in ('title', 'why', 'kind')} for o in d['campaign']['options']]},
                 'hunt_conclusions': [{k: c[k] for k in ('objective', 'status', 'summary', 'next_steps', 'leads')} for c in d['hunts'][:10]],
                 'note': d['notice']}
